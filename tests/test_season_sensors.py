@@ -9,6 +9,14 @@ import forecast as fc
 
 
 # ---- pure functions -------------------------------------------------------------------------
+
+
+def _browser(flask_app):
+    """A test client that sends an Origin header like a real browser does on every POST."""
+    c = flask_app.test_client()
+    c.environ_base["HTTP_ORIGIN"] = "http://localhost"
+    return c
+
 @pytest.mark.parametrize("crop,date,key", [
     ("rice", "2026-04-10", "aus"), ("rice", "2026-07-20", "aman"), ("rice", "2026-12-15", "boro"),
     ("rice", "2026-02-01", "boro"), ("rice", "2026-10-31", "aman"), ("rice", "2026-11-01", "boro"),
@@ -63,7 +71,7 @@ def _stamp(dt):
 
 
 def test_forecast_page_shows_seasons_and_recorded_check(env):
-    c = env.app.test_client(); c.post("/demo")
+    c = _browser(env.app); c.post("/demo")
     html = c.get("/forecast").get_data(as_text=True)
     assert "By season" in html and "Aman" in html                  # demo rice farm was planted in September
     conn = env.get_db()
@@ -77,8 +85,8 @@ def test_forecast_page_shows_seasons_and_recorded_check(env):
 
 
 def test_week_summary_and_csv_are_private_and_safe(env):
-    a = env.app.test_client(); a.post("/demo")
-    b = env.app.test_client(); b.post("/demo")
+    a = _browser(env.app); a.post("/demo")
+    b = _browser(env.app); b.post("/demo")
     conn = env.get_db()
     uid = conn.execute("SELECT id FROM users ORDER BY id LIMIT 1").fetchone()["id"]
     dev = conn.execute("SELECT id FROM sensor_devices WHERE user_id=?", (uid,)).fetchone()["id"]
@@ -104,12 +112,12 @@ def test_week_summary_and_csv_are_private_and_safe(env):
     other = b.get("/sensors/export.csv").get_data(as_text=True)
     assert "HYPERLINK" not in other
     # anonymous visitors are sent to the login page
-    anon = env.app.test_client().get("/sensors/export.csv")
+    anon = _browser(env.app).get("/sensors/export.csv")
     assert anon.status_code in (301, 302, 303) and "login" in anon.headers["Location"]
 
 
 def test_break_even_hidden_while_costs_are_zero(env):
-    c = env.app.test_client(); c.post("/demo")
+    c = _browser(env.app); c.post("/demo")
     conn = env.get_db()
     conn.execute("DELETE FROM expense_log"); conn.execute("DELETE FROM forecast_inputs"); conn.commit(); conn.close()
     html = c.get("/forecast").get_data(as_text=True)

@@ -722,6 +722,9 @@ def delete_user_data(conn, uid):
     conn.execute("DELETE FROM farms WHERE user_id=?", (uid,))
     conn.execute("DELETE FROM users WHERE id=?", (uid,))
 
+# machine endpoints: no cookie/session, they check their own secret token (device token / cron token)
+_TOKEN_ENDPOINTS = {"/api/sensor/ingest", "/api/cron/alerts"}
+
 @app.before_request
 def csrf_origin_check():
     """CSRF defence: a state-changing browser request must come from this same site."""
@@ -732,6 +735,10 @@ def csrf_origin_check():
                 return jsonify({"error": "Blocked: cross-site request."}), 403
         elif request.headers.get("Sec-Fetch-Site") == "cross-site":
             return jsonify({"error": "Blocked: cross-site request."}), 403
+        elif not request.headers.get("Sec-Fetch-Site") and request.path not in _TOKEN_ENDPOINTS:
+            # Real browsers always send Origin (or Referer / Sec-Fetch-Site) on a POST. A request with none of
+            # them is not a browser form, so it may only use the endpoints that authenticate with their own secret token.
+            return jsonify({"error": "Blocked: missing Origin header."}), 403
     return None
 
 @app.after_request

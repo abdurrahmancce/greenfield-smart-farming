@@ -22,7 +22,7 @@ Last full review: 2026-11-24 (code audit + attack tests + dependency scan + stat
 ## Known limits (accepted / future work)
 - No e-mail verification at sign-up (needs a mail provider). Mitigated: Google login only accepts verified Google e-mails and replaces any password that was set before the first Google sign-in.
 - Sensor tokens travel in an HTTP header over HTTPS; anyone who obtains a token can add readings for that one sensor (not read any data) until it is deleted. The example ESP32 sketch uses `setInsecure()` for a first test and has not been run on real hardware.
-- A POST with no Origin, Referer or Sec-Fetch-Site header (not sent by normal browsers) is not blocked by the same-site check; SameSite=Lax cookies still cover that case. A per-form CSRF token would be the next step.
+- Cross-site request forgery: every state-changing request must carry an Origin/Referer (or Sec-Fetch-Site) from this same site; a POST with none of them is refused, except the two token-authenticated machine endpoints (`/api/sensor/ingest`, `/api/cron/alerts`). SameSite=Lax cookies are a second layer. Per-form CSRF tokens would be a third, not added.
 - Rate-limit counters live in memory (per worker); a restart resets them.
 - `style-src` still allows inline styles (the pages use many `style=` attributes) and Google Fonts; styles cannot run code, so this is a low risk. Map tiles come from OpenStreetMap (`img-src https:`).
 - Sign-up tells you if an e-mail is already registered (common trade-off for a friendly UX).

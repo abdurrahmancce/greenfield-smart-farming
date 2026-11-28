@@ -43,3 +43,14 @@ def test_set_language_only_redirects_to_a_path_on_this_site(client):
     for evil in ("http://localhost.evil.example/", "https://evil.example/x", "http://localhost@evil.example/"):
         r = client.get("/set-language/en", headers={"Referer": evil, "Host": "localhost"})
         assert "evil" not in r.headers["Location"]
+
+
+def test_post_without_any_origin_info_is_blocked_except_token_endpoints(client):
+    r = client.post("/login", data={"email": "a@b.co", "password": "x"})              # no Origin / Referer / Sec-Fetch-Site
+    assert r.status_code == 403 and b"missing Origin" in r.data
+    ok = client.post("/login", data={"email": "a@b.co", "password": "x"}, headers=H)   # a browser always sends Origin
+    assert ok.status_code != 403
+    ing = client.post("/api/sensor/ingest", json={"moisture": 40})                      # device: own token, no Origin
+    assert ing.status_code == 401
+    cron = client.post("/api/cron/alerts")
+    assert cron.status_code in (401, 403, 503) and b"missing Origin" not in cron.data

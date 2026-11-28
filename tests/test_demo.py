@@ -5,13 +5,19 @@ import pytest
 import app as appmod
 
 
+def _browser(flask_app):
+    """A test client that sends an Origin header like a real browser does on every POST."""
+    c = flask_app.test_client()
+    c.environ_base["HTTP_ORIGIN"] = "http://localhost"
+    return c
+
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(appmod, "DB_PATH", str(tmp_path / "t.db"))
     appmod._throttle_hits.clear()
     appmod.init_db()
     appmod.app.config["TESTING"] = True
-    return appmod.app.test_client()
+    return _browser(appmod.app)
 
 
 def _count(sql, *a):
@@ -25,7 +31,7 @@ def test_demo_creates_seeded_isolated_account(client):
     assert _count("SELECT COUNT(*) FROM farms") == 3
     assert _count("SELECT COUNT(*) FROM sensor_readings") == 8
     # a second visitor gets a separate account - no shared data
-    c2 = appmod.app.test_client(); c2.post("/demo")
+    c2 = _browser(appmod.app); c2.post("/demo")
     assert _count("SELECT COUNT(*) FROM users WHERE role='demo'") == 2
     assert _count("SELECT COUNT(DISTINCT user_id) FROM farms") == 2
 
@@ -51,12 +57,12 @@ def test_demo_cannot_change_credentials_or_use_paid_features(client):
 def test_demo_is_rate_limited_and_capped(client, monkeypatch):
     monkeypatch.setattr(appmod, "DEMO_PER_IP", 2)
     for _ in range(2):
-        appmod.app.test_client().post("/demo")
-    appmod.app.test_client().post("/demo")
+        _browser(appmod.app).post("/demo")
+    _browser(appmod.app).post("/demo")
     assert _count("SELECT COUNT(*) FROM users WHERE role='demo'") == 2
     appmod._throttle_hits.clear()
     monkeypatch.setattr(appmod, "DEMO_MAX_USERS", 2)
-    appmod.app.test_client().post("/demo")
+    _browser(appmod.app).post("/demo")
     assert _count("SELECT COUNT(*) FROM users WHERE role='demo'") == 2
 
 
@@ -65,7 +71,7 @@ def test_old_demo_accounts_are_purged_with_their_data(client):
     c = appmod.get_db()
     c.execute("UPDATE users SET created_at='2000-01-01 00:00:00' WHERE role='demo'"); c.commit(); c.close()
     appmod._throttle_hits.clear()
-    appmod.app.test_client().post("/demo")
+    _browser(appmod.app).post("/demo")
     assert _count("SELECT COUNT(*) FROM users WHERE role='demo'") == 1      # old one gone, new one present
     assert _count("SELECT COUNT(*) FROM farms") == 3
     assert _count("SELECT COUNT(*) FROM sensor_readings") == 8
@@ -73,7 +79,7 @@ def test_old_demo_accounts_are_purged_with_their_data(client):
 
 def test_demo_hidden_from_admin_counts_and_login_page_has_button(client):
     client.post("/demo")
-    assert b"Try the demo" in appmod.app.test_client().get("/login").data
+    assert b"Try the demo" in _browser(appmod.app).get("/login").data
     c = appmod.get_db()
     n = c.execute("SELECT COUNT(*) FROM users WHERE role<>'demo'").fetchone()[0]; c.close()
     assert n == 0
