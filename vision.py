@@ -48,6 +48,40 @@ def sniff_mime(data: bytes):
     return None
 
 
+def strip_metadata(data: bytes) -> bytes:
+    """Remove EXIF / XMP / IPTC / text chunks (they can hold the GPS position of the farm, the phone model, ...)
+    without re-encoding the picture. Unknown or damaged files are returned unchanged."""
+    try:
+        if data[:3] == b"\xff\xd8\xff":                       # JPEG: drop APP1..APP15 and COM segments
+            out, i = bytearray(data[:2]), 2
+            while i + 4 <= len(data):
+                if data[i] != 0xFF:
+                    return data
+                marker = data[i + 1]
+                if marker == 0xDA:                               # start of scan: the rest is picture data
+                    out += data[i:]
+                    return bytes(out)
+                length = int.from_bytes(data[i + 2:i + 4], "big")
+                seg = data[i:i + 2 + length]
+                if not (0xE1 <= marker <= 0xEF or marker == 0xFE):   # keep APP0 (JFIF), quant/huffman tables, frame header...
+                    out += seg
+                i += 2 + length
+            return data
+        if data[:8] == b"\x89PNG\r\n\x1a\n":                   # PNG: drop eXIf / tEXt / zTXt / iTXt / time chunks
+            out, i = bytearray(data[:8]), 8
+            while i + 12 <= len(data):
+                length = int.from_bytes(data[i:i + 4], "big")
+                ctype = data[i + 4:i + 8]
+                chunk = data[i:i + 12 + length]
+                if ctype not in (b"eXIf", b"tEXt", b"zTXt", b"iTXt", b"tIME"):
+                    out += chunk
+                i += 12 + length
+            return bytes(out) if bytes(out[-12:])[4:8] == b"IEND" else data
+    except Exception:
+        return data
+    return data
+
+
 SCHEMA_HELP = """{
   "is_plant": true|false,                      // is a plant / crop / leaf / fruit actually visible?
   "image_quality": "good"|"fair"|"poor",       // focus, light, distance
@@ -357,6 +391,7 @@ def analyze(image_bytes, crop="", notes="", lang="en"):
     if not photos or any(len(p) > MAX_BYTES for p in photos):
         raise VisionError("Image is too large (max 6 MB) or empty.")
     imgs = []
+    photos = [strip_metadata(p) for p in photos]          # never send GPS / camera details to the AI provider
     for p in photos:
         mime = sniff_mime(p)
         if mime not in ALLOWED_MIME:

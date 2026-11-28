@@ -1,6 +1,6 @@
 # Security notes — GreenField Smart Farming
 
-Last full review: 2026-11-24 (code audit + attack tests + dependency scan + static scan). Regression tests live in `tests/test_security.py`.
+Last full review: 2026-11-28 (code audit + attack tests + dependency scan + static scan). Regression tests live in `tests/test_security.py`.
 
 ## What is protected
 - Passwords: salted hashes (werkzeug); login/registration/reset are rate-limited; reset tokens are random, stored hashed, single-use, expire in 1 h.
@@ -18,6 +18,9 @@ Last full review: 2026-11-24 (code audit + attack tests + dependency scan + stat
 - Google sign-in redirect and password-reset links are built from the configured `APP_BASE_URL`, not from the request's Host header.
 - `/.well-known/security.txt` tells researchers where to report problems.
 - Automatic checks on every push: tests (incl. a test that SQL is only built from placeholders, and one that fails if a key/token/private key is committed), `pip-audit` (known-vulnerable dependencies), `bandit` (static scan), CodeQL (weekly + on pushes), Dependabot (weekly update PRs).
+
+- Photo privacy: GPS/EXIF/text metadata is stripped from every photo before it is stored or sent to the AI provider; logged-in pages are sent with `Cache-Control: no-store` so the Back button on a shared computer cannot show a previous user's pages.
+- Fuzz check (2026-11-28): every route was called with garbage, oversized and malformed input (forms and JSON) while signed in - no server errors.
 
 ## Known limits (accepted / future work)
 - No e-mail verification at sign-up (needs a mail provider). Mitigated: Google login only accepts verified Google e-mails and replaces any password that was set before the first Google sign-in.

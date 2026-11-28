@@ -762,6 +762,11 @@ def security_headers(resp):
         "base-uri 'self'", "object-src 'none'", "frame-ancestors 'self'", "form-action 'self'"]))
     if request.path.startswith(("/account/", "/profile")) or "attachment" in resp.headers.get("Content-Disposition", ""):
         resp.headers["Cache-Control"] = "no-store"
+    elif ("user_id" in session and not request.path.startswith(("/static/", "/avatar/"))
+          and resp.mimetype in ("text/html", "application/json") and "Cache-Control" not in resp.headers):
+        # Private pages must not be kept by the browser: on a shared computer the Back button after
+        # logging out would otherwise show the previous person's dashboard.
+        resp.headers["Cache-Control"] = "no-store"
     if _IS_HTTPS:
         resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return resp
@@ -1422,14 +1427,14 @@ def profile():
                 if photo.content_type not in allowed:
                     flash("Only JPG, PNG, GIF or WebP images allowed.", "error")
                 else:
-                    photo_bytes = photo.read(2 * 1024 * 1024)  # max 2MB
+                    photo_bytes = photo.read(2 * 1024 * 1024)  # max 2MB (checked below)
                     real = sniff_image(photo_bytes)
                     if len(photo_bytes) >= 2 * 1024 * 1024:
                         flash("Image too large. Maximum size is 2 MB.", "error")
                     elif not real:
                         flash("That file is not a real JPG, PNG, GIF or WebP image.", "error")
                     else:
-                        b64 = base64.b64encode(photo_bytes).decode("utf-8")
+                        b64 = base64.b64encode(vision.strip_metadata(photo_bytes)).decode("utf-8")   # no GPS/EXIF kept
                         data_url = f"data:{real};base64,{b64}"
                         conn.execute("UPDATE users SET avatar_photo=? WHERE id=?", (data_url, uid))
                         conn.commit()
@@ -2241,7 +2246,7 @@ def _record_prices(prices, source):
                              (crop, float(d["price"]), d.get("unit", "kg"), day))
         conn.commit(); conn.close()
     except Exception as e:
-        print("[market] could not record prices:", repr(e))
+        print("[market] could not record prices:", type(e).__name__)
 
 def _calendar_for(crop):
     n = crop.lower()
@@ -2606,7 +2611,7 @@ def api_errors_as_json(e):
     if request.path.startswith("/api/"):
         code = e.code if isinstance(e, HTTPException) else 500
         if not isinstance(e, HTTPException):
-            print("[api error]", repr(e))
+            print("[api error]", type(e).__name__)
         return jsonify({"error": f"Server error ({code}). Please try again."}), code
     if isinstance(e, HTTPException):
         return e
@@ -2650,7 +2655,7 @@ def api_disease_image():
     except vision.VisionError as e:
         return jsonify({"error": str(e)}), 422
     except Exception as e:
-        print("[vision]", repr(e))
+        print("[vision]", type(e).__name__)
         return jsonify({"error": "Something went wrong while analysing the photo."}), 500
     result["scan_id"] = _save_scan(uid, result, crop, request.form.get("farm_id"),
                                    request.form.get("thumb", ""), lang, photo_key)
@@ -2690,7 +2695,7 @@ def _save_scan(uid, result, crop, farm_id, thumb, lang, photo_key=""):
         conn.close()
         return sid
     except Exception as e:
-        print("[save_scan]", repr(e))
+        print("[save_scan]", type(e).__name__)
         return None
 
 
