@@ -1,3 +1,4 @@
+from datetime import date
 import re
 from routes.sensors import MAX_DEVICES_PER_USER
 from conftest import A, H
@@ -115,7 +116,7 @@ def test_manual_reading_validates(client):
 def test_dry_soil_becomes_a_push_worthy_task_and_wet_soil_hides_the_schedule_nudge():
     f = {"id": 1, "farm_name": "X", "crop_type": "Tomato", "planting_date": "2026-10-01"}
     def kinds(m, age=2, wx=None):
-        return [t["kind"] for t in ft.build_tasks(f, None, "2026-11-01", None, wx, soil={"moisture": m, "age_hours": age})]
+        return [t["kind"] for t in ft.build_tasks(f, None, "2026-11-01", None, wx, today=date(2026, 11, 22), soil={"moisture": m, "age_hours": age})]
     assert kinds(20) == ["soil_dry"] and "soil_dry" in A.PUSH_KINDS
     assert "irrigate" in kinds(50) and kinds(70) == []
     assert kinds(90) == ["soil_wet"]

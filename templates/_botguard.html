@@ -1,0 +1,9 @@
+{# Hidden robot traps + optional Cloudflare Turnstile. Include inside every public <form method="post">. #}
+{% set _b = bot() %}
+<input type="text" name="homepage_url" value="" tabindex="-1" autocomplete="off" aria-hidden="true"
+       style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;opacity:0;overflow:hidden"/>
+<input type="hidden" name="ft" value="{{ _b.ft }}"/>
+{% if _b.site %}
+<div class="cf-turnstile" data-sitekey="{{ _b.site }}" data-appearance="interaction-only" style="margin:10px 0"></div>
+{% if _b.script %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
+{% endif %}

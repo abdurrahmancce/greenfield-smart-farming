@@ -39,6 +39,8 @@ def test_templates_have_no_inline_handlers_or_cdn_scripts():
         assert not re.search(r"""\son(click|input|change|submit|mouse\w+|load|error|focus|blur|key\w+)\s*=""", s, re.I), p.name
         assert "javascript:" not in s, p.name
         for src in re.findall(r"""<script[^>]+src=["']([^"']+)""", s):
+            if p.name == "_botguard.html" and src == "https://challenges.cloudflare.com/turnstile/v0/api.js":
+                continue                     # the one allowed outside script: Cloudflare's robot check (only loaded when switched on)
             assert not src.startswith("http"), (p.name, src)
         assert "cdnjs.cloudflare.com" not in s and "unpkg.com" not in s, p.name
         for tag in re.findall(r"<script\b[^>]*>", s):

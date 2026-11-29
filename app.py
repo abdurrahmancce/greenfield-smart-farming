@@ -17,6 +17,7 @@ import i18n
 import vision
 import farm_tasks
 import time
+from itsdangerous import URLSafeTimedSerializer
 
 # ── Google OAuth ──────────────────────────────────────────────────
 GOOGLE_CLIENT_ID     = os.environ.get("GOOGLE_CLIENT_ID", "")
@@ -234,6 +235,11 @@ def migrate_db(conn):
         ("users", "account_id",   "TEXT"),
         ("disease_scans", "photo_key", "TEXT DEFAULT ''"),
         ("users", "sess_ver", "INTEGER DEFAULT 0"),
+        ("users", "email_verified", "INTEGER DEFAULT 0"),     # 1 = the owner of this inbox clicked our link (or Google verified it)
+        ("users", "verify_token",   "TEXT"),                   # SHA-256 of the e-mail link token (never the token itself)
+        ("users", "verify_expires", "TEXT"),
+        ("users", "verify_pending", "INTEGER DEFAULT 0"),     # 1 = sign-up still waiting for the link (may be cleaned up)
+        ("users", "pending_email",  "TEXT"),                   # new address waiting to be confirmed (e-mail change)
         ("price_history", "user_id", "INTEGER"),
         ("price_history", "source", "TEXT DEFAULT 'live'"),
     ]
@@ -464,6 +470,8 @@ def init_db():
     """)
     migrate_db(conn)          # re-run: adds any column a pre-existing table is missing
     backfill_account_ids(conn)  # every account gets a unique Account ID
+    # Google already verified these inboxes, and demo accounts have no real mailbox: they never need our e-mail link.
+    conn.execute("UPDATE users SET email_verified=1 WHERE COALESCE(email_verified,0)=0 AND (COALESCE(google_id,'')<>'' OR role='demo')")
     conn.commit()
     conn.close()
 
@@ -479,35 +487,76 @@ def log_activity(action, target, detail=""):
         _log.debug("ignored error", exc_info=True)
 
 
-def send_reset_email(to_email, name, reset_link):
-    """
-    Sends the password reset link via SMTP if MAIL_* env vars are configured.
-    If email is not configured (e.g. local dev), the link is printed to the
-    server log instead so the flow can still be tested end-to-end.
-    """
+def _mail_page(name, title, lead, button, link, foot):
+    """One simple, safe HTML e-mail body (every value that came from a user is escaped)."""
+    import html as _html
+    name = _html.escape(str(name or ""))[:80]
+    return f"""
+        <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto">
+          <h2 style="color:#2E7D32">🌱 {_html.escape(title)}</h2>
+          <p>Hi {name},</p>
+          <p>{_html.escape(lead)}</p>
+          <p style="text-align:center;margin:28px 0">
+            <a href="{_html.escape(link)}" style="background:#2E7D32;color:#fff;
+              padding:12px 28px;border-radius:8px;text-decoration:none;
+              font-weight:bold">{_html.escape(button)}</a>
+          </p>
+          <p style="color:#777;font-size:13px">{_html.escape(foot)}</p>
+        </div>
+        """
+
+def _deliver_mail(to_email, subject, text_body, html_body, tag, link):
+    """Send one e-mail (Brevo HTTPS API, else SMTP). Without mail settings the link is printed in dev
+    and NEVER written to a production log (a link is as good as a password)."""
     if not MAIL_ENABLED:
         if _IS_PROD:
-            # A reset link is a password: never write it to production logs.
-            print("[PASSWORD RESET] Email is not configured - no link was sent (set MAIL_* to enable resets).")
+            print(f"[{tag}] Email is not configured - no link was sent (set BREVO_API_KEY + MAIL_FROM).")
             return False
         print("=" * 60)
-        print(f"[PASSWORD RESET] Email not configured (dev mode) - link for {to_email}:")
-        print(reset_link)
+        print(f"[{tag}] Email not configured (dev mode) - link for {to_email}:")
+        print(link)
         print("=" * 60)
         return True
-
-    import smtplib, html as _html
+    import smtplib
     from email.mime.text import MIMEText
     from email.mime.multipart import MIMEMultipart
-
-    name = _html.escape(str(name or ""))[:80]
     try:
+        if BREVO_API_KEY and MAIL_FROM:
+            r = requests.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={"api-key": BREVO_API_KEY, "accept": "application/json"},
+                json={"sender": {"name": "GreenField", "email": MAIL_FROM},
+                      "to": [{"email": to_email}], "subject": subject,
+                      "htmlContent": html_body, "textContent": text_body},
+                timeout=10)
+            if r.status_code in (200, 201, 202):
+                return True
+            try:                                   # Brevo explains the refusal ("unauthorized", "invalid_parameter"...); no secrets in it
+                why = str((r.json() or {}).get("message", ""))[:160]
+            except Exception:
+                why = ""
+            print(f"[{tag}] Mail API refused the message: HTTP {r.status_code} {why}")
+            return False
         msg = MIMEMultipart("alternative")
-        msg["Subject"] = "Reset your GreenField password"
+        msg["Subject"] = subject
         msg["From"] = MAIL_FROM or MAIL_USERNAME
         msg["To"] = to_email
+        msg.attach(MIMEText(text_body, "plain"))
+        msg.attach(MIMEText(html_body, "html"))
+        with smtplib.SMTP(MAIL_SERVER, MAIL_PORT, timeout=10) as server:
+            server.starttls()
+            server.login(MAIL_USERNAME, MAIL_PASSWORD)
+            server.sendmail(MAIL_USERNAME, to_email, msg.as_string())
+        return True
+    except Exception as e:
+        print(f"[{tag}] Email send failed: {type(e).__name__}")
+        if not _IS_PROD:
+            print(f"[{tag}] Fallback link for {to_email}: {link}")
+        return False
 
-        text_body = f"""Hi {name},
+def send_reset_email(to_email, name, reset_link):
+    """Password-reset link (valid 1 hour)."""
+    text_body = f"""Hi {name},
 
 We received a request to reset your GreenField password.
 Click the link below to set a new password (valid for 1 hour):
@@ -518,51 +567,30 @@ If you didn't request this, you can safely ignore this email.
 
 — GreenField Smart Farming
 """
-        html_body = f"""
-        <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto">
-          <h2 style="color:#2E7D32">🌱 Reset your password</h2>
-          <p>Hi {name},</p>
-          <p>We received a request to reset your GreenField password.
-          Click the button below (valid for 1 hour):</p>
-          <p style="text-align:center;margin:28px 0">
-            <a href="{reset_link}" style="background:#2E7D32;color:#fff;
-              padding:12px 28px;border-radius:8px;text-decoration:none;
-              font-weight:bold">Reset Password</a>
-          </p>
-          <p style="color:#777;font-size:13px">If you didn't request this,
-          you can safely ignore this email.</p>
-        </div>
-        """
-        if BREVO_API_KEY and MAIL_FROM:
-            r = requests.post(
-                "https://api.brevo.com/v3/smtp/email",
-                headers={"api-key": BREVO_API_KEY, "accept": "application/json"},
-                json={"sender": {"name": "GreenField", "email": MAIL_FROM},
-                      "to": [{"email": to_email}],
-                      "subject": "Reset your GreenField password",
-                      "htmlContent": html_body, "textContent": text_body},
-                timeout=10)
-            if r.status_code in (200, 201, 202):
-                return True
-            try:                                   # Brevo explains the refusal ("unauthorized", "invalid_parameter"...); no secrets in it
-                why = str((r.json() or {}).get("message", ""))[:160]
-            except Exception:
-                why = ""
-            print(f"[PASSWORD RESET] Mail API refused the message: HTTP {r.status_code} {why}")
-            return False
-        msg.attach(MIMEText(text_body, "plain"))
-        msg.attach(MIMEText(html_body, "html"))
+    html_body = _mail_page(name, "Reset your password",
+                           "We received a request to reset your GreenField password. Click the button below (valid for 1 hour):",
+                           "Reset Password", reset_link,
+                           "If you didn't request this, you can safely ignore this email.")
+    return _deliver_mail(to_email, "Reset your GreenField password", text_body, html_body, "PASSWORD RESET", reset_link)
 
-        with smtplib.SMTP(MAIL_SERVER, MAIL_PORT, timeout=10) as server:
-            server.starttls()
-            server.login(MAIL_USERNAME, MAIL_PASSWORD)
-            server.sendmail(MAIL_USERNAME, to_email, msg.as_string())
-        return True
-    except Exception as e:
-        print(f"[PASSWORD RESET] Email send failed: {type(e).__name__}")
-        if not _IS_PROD:
-            print(f"[PASSWORD RESET] Fallback link for {to_email}: {reset_link}")
-        return False
+def send_verify_email(to_email, name, link):
+    """Proof-of-inbox link for sign-up / new e-mail address (valid 24 hours)."""
+    text_body = f"""Hi {name},
+
+Please confirm that this e-mail address is yours, to finish setting up GreenField.
+Open the link below and enter the password you chose (valid for 24 hours):
+
+{link}
+
+If you did not sign up, ignore this e-mail - nobody can use the account without this step.
+
+— GreenField Smart Farming
+"""
+    html_body = _mail_page(name, "Confirm your email",
+                           "Please confirm that this e-mail address is yours. The next page asks for the password you chose (valid for 24 hours).",
+                           "Confirm email", link,
+                           "If you did not sign up, ignore this e-mail - nobody can use the account without this step.")
+    return _deliver_mail(to_email, "Confirm your GreenField email", text_body, html_body, "EMAIL VERIFY", link)
 
 # ══════════════════════════════════════════════════════════════════
 #  AUTH HELPERS
@@ -605,6 +633,105 @@ def throttle_clear(key):
     with _throttle_lock:
         _throttle_hits.pop(key, None)
 
+# ── Bot / robot protection ───────────────────────────────────────
+# Forms carry (1) a hidden "honeypot" box that people never see but bots fill in, (2) a signed time stamp
+# (a form sent back within a second is a script, not a person), and (3) optionally a Cloudflare Turnstile
+# check (free "I am not a robot" - set TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY in Render to switch it on).
+TURNSTILE_SITE   = os.environ.get("TURNSTILE_SITE_KEY", "")
+TURNSTILE_SECRET = os.environ.get("TURNSTILE_SECRET_KEY", "")
+TURNSTILE_ON     = bool(TURNSTILE_SITE and TURNSTILE_SECRET)
+BOT_MIN_SECONDS  = 1.0          # faster than this = a script
+BOT_MAX_SECONDS  = 13 * 3600    # the offline cache keeps a page up to 12 h; an older form must be reloaded
+_form_signer = URLSafeTimedSerializer(app.secret_key, salt="gf-form-v1")
+# a real browser never says it is one of these; scanners and scripts do
+_BOT_UA = ("sqlmap", "nikto", "nmap", "masscan", "zgrab", "acunetix", "nessus", "wpscan", "dirbuster", "gobuster",
+           "nuclei", "havij", "netsparker", "hydra", "python-requests", "python-urllib", "aiohttp", "httpx", "go-http-client",
+           "curl/", "wget/", "libwww", "scrapy", "okhttp", "java/", "node-fetch", "axios", "headlesschrome", "phantomjs")
+_DISPOSABLE = {"mailinator.com", "guerrillamail.com", "guerrillamail.net", "sharklasers.com", "10minutemail.com",
+               "tempmail.com", "temp-mail.org", "yopmail.com", "trashmail.com", "getnada.com", "dispostable.com",
+               "maildrop.cc", "throwawaymail.com", "fakeinbox.com", "mintemail.com", "mohmal.com", "emailondeck.com"}
+
+def bot_widget():
+    """Values the hidden form fields need (used by templates/_botguard.html)."""
+    first = not g.get("_ts_script", False)
+    g._ts_script = True
+    return {"ft": _form_signer.dumps(int(time.time())),
+            "site": TURNSTILE_SITE if TURNSTILE_ON else "", "script": first}
+
+@app.context_processor
+def _inject_bot():
+    return {"bot": bot_widget}
+
+def _turnstile_ok(token, ip):
+    if not token or len(token) > 2048:
+        return False
+    try:
+        r = requests.post("https://challenges.cloudflare.com/turnstile/v0/siteverify",
+                          data={"secret": TURNSTILE_SECRET, "response": token, "remoteip": ip}, timeout=5)
+        return bool(r.ok and r.json().get("success") is True)
+    except Exception:
+        return False                                  # cannot reach Cloudflare: refuse (fail closed) rather than let bots in
+
+def bot_check(form, strict=True):
+    """None if the request looks human, else a short reason (never shown to the visitor)."""
+    if not app.config.get("BOT_CHECK", True):
+        return None
+    ua = (request.headers.get("User-Agent") or "").lower()
+    if len(ua) < 8 or any(b in ua for b in _BOT_UA):
+        return "user-agent"
+    if (form.get("homepage_url") or "").strip():
+        return "honeypot"
+    try:
+        age = time.time() - int(_form_signer.loads(form.get("ft", ""), max_age=BOT_MAX_SECONDS))
+    except Exception:
+        return "form-token"
+    if age < BOT_MIN_SECONDS:
+        return "too-fast"
+    if strict and TURNSTILE_ON and not _turnstile_ok(form.get("cf-turnstile-response", ""), client_ip()):
+        return "captcha"
+    return None
+
+def bot_refused(reason, what):
+    log_activity("blocked", what, f"bot check: {reason}")
+    flash("We could not confirm you are a person. Please reload the page and try again.", "error")
+
+def email_verification_on():
+    """Sign-up proof of inbox needs a working mailer; without one (local development) accounts are trusted at once."""
+    return MAIL_ENABLED
+
+def needs_verification(user):
+    try:
+        return email_verification_on() and not user["email_verified"] and user["role"] != "demo"
+    except Exception:
+        return False
+
+def issue_verify_token(conn, uid, pending_email=None):
+    tok = secrets.token_urlsafe(32)
+    conn.execute("UPDATE users SET verify_token=?, verify_expires=?, pending_email=? WHERE id=?",
+                 (hash_token(tok), (datetime.now() + timedelta(hours=24)).isoformat(), pending_email, uid))
+    return tok
+
+def send_verification(conn, user, to_email=None):
+    """New link (the old one stops working). Sent to the address being confirmed."""
+    tok = issue_verify_token(conn, user["id"], to_email if to_email and to_email != user["email"] else None)
+    conn.commit()
+    return send_verify_email(to_email or user["email"], user["name"], f"{APP_BASE_URL}/verify-email/{tok}")
+
+def purge_unverified(conn):
+    """A sign-up that never confirmed its e-mail within 3 days and has no data is removed, so nobody can
+    keep somebody else's address 'reserved'."""
+    cutoff = (datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")
+    rows = conn.execute("SELECT id FROM users WHERE verify_pending=1 AND COALESCE(email_verified,0)=0 AND created_at<? "
+                        "AND id NOT IN (SELECT user_id FROM farms)", (cutoff,)).fetchall()
+    for r in rows:
+        delete_user_data(conn, r["id"])
+
+@app.route("/robots.txt")
+def robots_txt():
+    body = ("User-agent: *\nAllow: /$\nDisallow: /admin\nDisallow: /api/\nDisallow: /login\nDisallow: /register\n"
+            "Disallow: /reset-password/\nDisallow: /verify-email/\nDisallow: /profile\nDisallow: /account/\n")
+    return Response(body, mimetype="text/plain")
+
 def safe_next(url):
     """Only allow redirects to a path on this same site (blocks open-redirect via ?next=)."""
     if not url or not isinstance(url, str):
@@ -643,13 +770,19 @@ def check_session_version():
         return None
     try:
         conn = get_db()
-        row = conn.execute("SELECT sess_ver FROM users WHERE id=?", (session["user_id"],)).fetchone()
+        row = conn.execute("SELECT sess_ver,email_verified,role FROM users WHERE id=?", (session["user_id"],)).fetchone()
         conn.close()
     except Exception:
         return None                                   # never lock people out because of a DB hiccup
     if not row:
         session.clear()
         return None
+    if needs_verification(row):                       # belt and braces: no session without a confirmed inbox
+        session.clear()
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Please confirm your email address first."}), 401
+        flash("Please confirm your email address first - we sent you a link.", "error")
+        return redirect(url_for("login"))
     cur = int(row["sess_ver"] or 0)
     if "sv" not in session:
         session["sv"] = cur                           # sessions that pre-date this feature adopt the current version
@@ -750,14 +883,15 @@ def security_headers(resp):
     resp.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")      # isolate this site from pop-up windows of other sites
     resp.headers.setdefault("Cross-Origin-Resource-Policy", "same-site")      # other sites may not embed our files/data
     nonce = g.get("csp_nonce")
-    script_src = "script-src 'self'" + (f" 'nonce-{nonce}'" if nonce else "")
+    script_src = "script-src 'self'" + (f" 'nonce-{nonce}'" if nonce else "") + (" https://challenges.cloudflare.com" if TURNSTILE_ON else "")
     resp.headers.setdefault("Content-Security-Policy", "; ".join([
         "default-src 'self'",
         script_src,                                   # no CDN scripts, no inline handlers, no eval
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com",
         "img-src 'self' data: blob: https:",          # OpenStreetMap tiles, Google profile photos
-        "connect-src 'self' https://nominatim.openstreetmap.org",
+        "connect-src 'self' https://nominatim.openstreetmap.org" + (" https://challenges.cloudflare.com" if TURNSTILE_ON else ""),
+        "frame-src " + ("https://challenges.cloudflare.com" if TURNSTILE_ON else "'none'"),
         "worker-src 'self'", "manifest-src 'self'", "media-src 'self' blob:",
         "base-uri 'self'", "object-src 'none'", "frame-ancestors 'self'", "form-action 'self'"]))
     if request.path.startswith(("/account/", "/profile")) or "attachment" in resp.headers.get("Content-Disposition", ""):
@@ -1013,13 +1147,21 @@ def register():
     if "user_id" in session:
         return redirect(url_for("dashboard"))
     if request.method == "POST":
-        name     = request.form.get("name","").strip()
-        email    = request.form.get("email","").strip().lower()
-        password = request.form.get("password","")
-        confirm  = request.form.get("confirm","")
+        why = bot_check(request.form)
+        if why:
+            bot_refused(why, "register")
+            return render_template("register.html"), 400
+        name     = request.form.get("name","").strip()[:120]
+        email    = request.form.get("email","").strip().lower()[:200]
+        password = request.form.get("password","")[:1000]
+        confirm  = request.form.get("confirm","")[:1000]
         errors   = []
         if not name:              errors.append("Full name is required.")
         if not email:             errors.append("Email is required.")
+        elif not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s.]{2,}", email):
+            errors.append("Enter a valid email address.")
+        elif email.rsplit("@", 1)[-1] in _DISPOSABLE:
+            errors.append("Please use your own permanent email address (temporary inboxes are not accepted).")
         if len(password) < MIN_PASSWORD: errors.append(f"Password must be at least {MIN_PASSWORD} characters.")
         elif weak_password_reason(password, email, name): errors.append(weak_password_reason(password, email, name))
         if throttle_blocked("reg:" + client_ip(), 10, 3600):
@@ -1028,16 +1170,30 @@ def register():
         if not errors:
             throttle_hit("reg:" + client_ip())
             conn = get_db()
+            purge_unverified(conn)
             if conn.execute("SELECT id FROM users WHERE email=?",(email,)).fetchone():
-                errors.append("An account with this email already exists.")
+                errors.append("An account with this email already exists. If it is yours, use “Forgot password”.")
             else:
+                verify = email_verification_on()
                 conn.execute(
-                    "INSERT INTO users (name,email,password) VALUES (?,?,?)",
-                    (name, email, generate_password_hash(password))
+                    "INSERT INTO users (name,email,password,email_verified,verify_pending) VALUES (?,?,?,?,?)",
+                    (name, email, generate_password_hash(password), 0 if verify else 1, 1 if verify else 0)
                 )
                 conn.commit()
-                user = conn.execute("SELECT id,name FROM users WHERE email=?",(email,)).fetchone()
+                user = conn.execute("SELECT id,name,email FROM users WHERE email=?",(email,)).fetchone()
                 ensure_account_id(conn, user["id"])
+                if verify:
+                    # No sign-in yet: the owner of this inbox must click the link first (so nobody can open
+                    # an account with somebody else's e-mail address).
+                    sent = send_verification(conn, user)
+                    conn.close()
+                    if sent:
+                        flash(f"📧 Almost done! We sent a confirmation link to <strong>{_esc(email)}</strong>. "
+                              "Open it (check Spam too) and enter your password to activate the account.", "success")
+                    else:
+                        flash("Your account was created, but we could not send the confirmation e-mail right now. "
+                              "Use “Resend confirmation e-mail” below in a few minutes.", "error")
+                    return redirect(url_for("login"))
                 session["user_id"]   = user["id"]
                 session["user_name"] = user["name"]
                 session["sv"]        = 0                  # brand-new account: session version 0
@@ -1054,6 +1210,10 @@ def login():
     if "user_id" in session:
         return redirect(url_for("dashboard"))
     if request.method == "POST":
+        why = bot_check(request.form)
+        if why:
+            bot_refused(why, "login")
+            return render_template("login.html", google_enabled=GOOGLE_OAUTH_ENABLED), 400
         email    = request.form.get("email","").strip().lower()[:200]
         password = request.form.get("password","")[:1000]
         ip       = client_ip()
@@ -1068,6 +1228,16 @@ def login():
         conn.close()
         # Always run one password hash check so timing does not reveal whether the email exists.
         ok = check_password_hash(user["password"] if user else _DUMMY_HASH, password) and bool(user)
+        if ok and needs_verification(user):
+            # Right password, but nobody has proved they own this inbox: no session. Send a fresh link (at most 3 an hour).
+            k_send = "verify-send:" + email
+            if not throttle_blocked(k_send, 3, 3600):
+                throttle_hit(k_send)
+                c2 = get_db(); send_verification(c2, user); c2.close()
+            flash("Please confirm your email first. We sent a new confirmation link to your inbox "
+                  "(check Spam too), open it and enter your password. "
+                  "<a href='/resend-verification'>Send it again</a>", "error")
+            return render_template("login.html", google_enabled=GOOGLE_OAUTH_ENABLED), 403
         if ok:
             throttle_clear(k_em)
             _lang = session.get("lang")
@@ -1157,6 +1327,10 @@ def seed_demo_data(conn, uid):
 
 @app.route("/demo", methods=["POST"])
 def start_demo():
+    why = bot_check(request.form)
+    if why:
+        bot_refused(why, "demo")
+        return redirect(url_for("login"))
     ip = client_ip()
     if throttle_blocked("demo:" + ip, DEMO_PER_IP, 3600):
         flash("Too many demo sessions from this network. Please try again in a while.", "error")
@@ -1228,9 +1402,13 @@ def google_callback():
             # Anyone could have registered this address earlier (nothing verified it), so the
             # old password is thrown away: the verified Google owner now owns the account.
             if not existing["google_id"]:
-                conn.execute("UPDATE users SET google_id=?, password=? WHERE id=?",
+                conn.execute("UPDATE users SET google_id=?, password=?, email_verified=1, verify_token=NULL, "
+                             "verify_expires=NULL, pending_email=NULL WHERE id=?",
                              (google_id, generate_password_hash(secrets.token_hex(32)), existing["id"]))
                 bump_sessions(conn, existing["id"])
+                conn.commit()
+            elif not existing["email_verified"]:
+                conn.execute("UPDATE users SET email_verified=1 WHERE id=?", (existing["id"],))
                 conn.commit()
             uid  = existing["id"]
             uname = existing["name"]
@@ -1238,7 +1416,7 @@ def google_callback():
             # Register new user via Google
             fake_pw = generate_password_hash(secrets.token_hex(32))
             conn.execute(
-                "INSERT INTO users (name, email, password, google_id) VALUES (?,?,?,?)",
+                "INSERT INTO users (name, email, password, google_id, email_verified) VALUES (?,?,?,?,1)",
                 (name, email, fake_pw, google_id)
             )
             conn.commit()
@@ -1262,6 +1440,82 @@ def google_callback():
         return redirect(url_for("login"))
 
 
+# ── Confirm e-mail ──────────────────────────────────────────────────
+@app.route("/verify-email/<token>", methods=["GET", "POST"])
+def verify_email(token):
+    """The link alone is not enough: the page also asks for the account password. Without that, somebody who signed
+    up with YOUR address and their own password could get you to click the link and so activate THEIR account."""
+    conn = get_db()
+    row = conn.execute("SELECT id,name,email,password,verify_expires,pending_email FROM users WHERE verify_token=?",
+                       (hash_token(token),)).fetchone()
+    live = False
+    if row:
+        try: live = datetime.now() < datetime.fromisoformat(row["verify_expires"])
+        except Exception: live = False
+    if not live:
+        conn.close()
+        flash("This confirmation link is invalid or has expired. Enter your email to get a new one.", "error")
+        return redirect(url_for("resend_verification"))
+    if request.method == "POST":
+        why = bot_check(request.form, strict=False)
+        k_ip, k_u = "verify-ip:" + client_ip(), f"verify-u:{row['id']}"
+        if why:
+            conn.close(); bot_refused(why, "verify-email")
+            return render_template("verify_email.html", token=token), 400
+        if throttle_blocked(k_ip, 10, 900) or throttle_blocked(k_u, 8, 3600):
+            conn.close()
+            flash("Too many attempts. Please wait a while and try again.", "error")
+            return render_template("verify_email.html", token=token), 429
+        if not check_password_hash(row["password"], request.form.get("password", "")[:1000]):
+            throttle_hit(k_ip); throttle_hit(k_u); conn.close()
+            flash("That is not the password chosen for this account. If this is your email but not your sign-up, "
+                  "just ignore the message.", "error")
+            return render_template("verify_email.html", token=token), 403
+        if row["pending_email"]:
+            if conn.execute("SELECT 1 FROM users WHERE email=? AND id!=?", (row["pending_email"], row["id"])).fetchone():
+                conn.close()
+                flash("That email is already in use by another account.", "error")
+                return redirect(url_for("login"))
+            conn.execute("UPDATE users SET email=?, pending_email=NULL WHERE id=?", (row["pending_email"], row["id"]))
+        conn.execute("UPDATE users SET email_verified=1, verify_pending=0, verify_token=NULL, verify_expires=NULL WHERE id=?",
+                     (row["id"],))
+        if row["pending_email"]:
+            bump_sessions(conn, row["id"])                # a changed e-mail address signs out the other devices
+        conn.commit(); conn.close()
+        throttle_clear(k_u)
+        flash("✅ Email confirmed. You can sign in now.", "success")
+        return redirect(url_for("login"))
+    conn.close()
+    return render_template("verify_email.html", token=token)
+
+
+@app.route("/resend-verification", methods=["GET", "POST"])
+def resend_verification():
+    if "user_id" in session:
+        return redirect(url_for("dashboard"))
+    if request.method == "POST":
+        why = bot_check(request.form)
+        if why:
+            bot_refused(why, "resend-verification")
+            return render_template("resend_verification.html"), 400
+        email = request.form.get("email", "").strip().lower()[:200]
+        if throttle_blocked("verify-send-ip:" + client_ip(), 6, 3600):
+            flash("Too many requests. Please try again in an hour.", "error")
+            return render_template("resend_verification.html"), 429
+        throttle_hit("verify-send-ip:" + client_ip())
+        if email_verification_on() and not throttle_blocked("verify-send:" + email, 3, 3600):
+            throttle_hit("verify-send:" + email)
+            conn = get_db()
+            u = conn.execute("SELECT id,name,email,email_verified,role FROM users WHERE email=?", (email,)).fetchone()
+            if u and needs_verification(u):
+                send_verification(conn, u)
+            conn.close()
+        # Same answer whether or not the address exists.
+        flash("If that address has an unconfirmed account, a new confirmation link has been sent. Check your inbox and Spam.", "success")
+        return redirect(url_for("login"))
+    return render_template("resend_verification.html")
+
+
 # ── Forgot / Reset Password ─────────────────────────────────────────
 @app.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password():
@@ -1269,6 +1523,10 @@ def forgot_password():
         return redirect(url_for("dashboard"))
 
     if request.method == "POST":
+        why = bot_check(request.form)
+        if why:
+            bot_refused(why, "forgot-password")
+            return render_template("forgot_password.html"), 400
         email = request.form.get("email", "").strip().lower()[:200]
         k = "forgot:" + client_ip()
         if throttle_blocked(k, 6, 3600):
@@ -1335,8 +1593,8 @@ def reset_password(token):
             flash("Passwords do not match.", "error")
         else:
             conn.execute(
-                "UPDATE users SET password=? WHERE id=?",
-                (generate_password_hash(new_pw), reset_row["user_id"])
+                "UPDATE users SET password=?, email_verified=1, verify_token=NULL, verify_expires=NULL WHERE id=?",
+                (generate_password_hash(new_pw), reset_row["user_id"])      # the link came to the inbox: that proves it is theirs
             )
             conn.execute(
                 "UPDATE password_resets SET used=1 WHERE user_id=?", (reset_row["user_id"],)
@@ -1393,6 +1651,16 @@ def profile():
                 flash("Enter a valid email address.", "error")
             elif conn.execute("SELECT id FROM users WHERE email=? AND id!=?", (new_email, uid)).fetchone():
                 flash("That email is already in use.", "error")
+            elif email_verification_on():
+                # The address changes only after the owner of the NEW inbox clicks the link we send there.
+                if throttle_blocked(f"emailchg:{uid}", 3, 3600):
+                    flash("Too many requests. Please try again in an hour.", "error")
+                else:
+                    throttle_hit(f"emailchg:{uid}")
+                    ok_mail = send_verification(conn, db_user, new_email)
+                    flash("📧 We sent a confirmation link to the new address. Your email changes after you open it."
+                          if ok_mail else "We could not send the confirmation e-mail right now. Please try again later.",
+                          "success" if ok_mail else "error")
             else:
                 conn.execute("UPDATE users SET email=? WHERE id=?", (new_email, uid))
                 conn.commit()
@@ -2466,7 +2734,8 @@ ADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").sp
 def is_admin(user):
     """Set ADMIN_EMAILS (comma separated) in the environment to enable the panel."""
     try:
-        return bool(user and ADMIN_EMAILS and (user["email"] or "").lower() in ADMIN_EMAILS)
+        return bool(user and ADMIN_EMAILS and (user["email"] or "").lower() in ADMIN_EMAILS
+                    and not needs_verification(user))      # an admin address nobody has proven they own gives no powers
     except Exception:
         return False
 

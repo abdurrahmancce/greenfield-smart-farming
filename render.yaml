@@ -22,6 +22,11 @@ services:
       # Photo disease analysis (free key: https://aistudio.google.com/apikey)
       - key: GEMINI_API_KEY
         sync: false
+      # Optional "I am not a robot" check (free: https://dash.cloudflare.com -> Turnstile). Both keys, or leave both empty.
+      - key: TURNSTILE_SITE_KEY
+        sync: false
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: greenfield-postgres

@@ -7,7 +7,7 @@
  *  - /offline is pre-cached and used when nothing else is available.
  *  - Saved pages are wiped on logout so the next person never sees them.
  */
-const VERSION = 'v7';
+const VERSION = 'v8';
 const STATIC = 'gf-static-' + VERSION;
 const PAGES = 'gf-pages-' + VERSION;
 const SLOW_MS = 3500;               // after this, prefer the saved copy of a page
@@ -49,12 +49,12 @@ async function handleNavigation(req) {
 
   // Logging out / signing in / registering: forget every saved page so one person's
   // private pages can never be shown to the next person using this browser.
-  if (['/logout', '/login', '/register', '/forgot-password'].includes(url.pathname)) {
+  if (['/logout', '/login', '/register', '/forgot-password', '/resend-verification'].includes(url.pathname)) {
     await caches.delete(PAGES);
     return fetch(req).catch(() => caches.match('/offline'));
   }
   // Never keep account pages / downloads in the offline cache.
-  if (url.pathname.startsWith('/account') || url.pathname.startsWith('/sensors/') || url.pathname === '/profile') {
+  if (url.pathname.startsWith('/verify-email/') || url.pathname.startsWith('/reset-password/') || url.pathname.startsWith('/account') || url.pathname.startsWith('/sensors/') || url.pathname === '/profile') {
     return fetch(req).catch(() => caches.match('/offline'));
   }
 
@@ -124,6 +124,7 @@ self.addEventListener('fetch', e => {
     if (url.pathname.startsWith('/static/')) { e.respondWith(staleWhileRevalidate(req)); return; }
     return;
   }
+  if (url.hostname === 'challenges.cloudflare.com') return;            // the robot check must always be the live script
   // Cross-origin libraries, fonts, map tiles-free: cache CSS/JS/fonts only
   if (['style', 'script', 'font'].includes(req.destination)) {
     e.respondWith(staleWhileRevalidate(req));

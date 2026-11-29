@@ -111,6 +111,7 @@
           <i class="fas fa-sign-in-alt"></i> Sign In
         </a>
         <form method="post" action="{{ url_for('start_demo') }}" style="display:inline">
+      {% include "_botguard.html" %}
           <button type="submit" class="btn-hs" style="cursor:pointer;font:inherit">
             <i class="fas fa-flask"></i> Try demo
           </button>

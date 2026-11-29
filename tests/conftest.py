@@ -5,6 +5,7 @@ os.environ.pop("DATABASE_URL", None)
 import app as A
 
 H = {"Origin": "http://localhost"}
+A.app.config["BOT_CHECK"] = False        # the robot traps have their own tests (tests/test_login_security.py)
 
 @pytest.fixture()
 def client(tmp_path):
