@@ -668,8 +668,14 @@ def _turnstile_ok(token, ip):
     try:
         r = requests.post("https://challenges.cloudflare.com/turnstile/v0/siteverify",
                           data={"secret": TURNSTILE_SECRET, "response": token, "remoteip": ip}, timeout=5)
-        return bool(r.ok and r.json().get("success") is True)
-    except Exception:
+        j = r.json() if r.ok else {}
+        if j.get("success") is True:
+            return True
+        # Cloudflare's own reason codes ("invalid-input-secret", "timeout-or-duplicate", ...): no secrets in them, handy in Render logs
+        print("[bot] Turnstile refused the check:", ",".join(str(c) for c in (j.get("error-codes") or ["http-%s" % r.status_code]))[:120])
+        return False
+    except Exception as e:
+        print("[bot] Turnstile could not be reached:", type(e).__name__)
         return False                                  # cannot reach Cloudflare: refuse (fail closed) rather than let bots in
 
 def bot_check(form, strict=True):
@@ -687,13 +693,24 @@ def bot_check(form, strict=True):
         return "form-token"
     if age < BOT_MIN_SECONDS:
         return "too-fast"
-    if strict and TURNSTILE_ON and not _turnstile_ok(form.get("cf-turnstile-response", ""), client_ip()):
-        return "captcha"
+    if strict and TURNSTILE_ON:
+        token = form.get("cf-turnstile-response", "")
+        if not token:
+            return "captcha-missing"                  # sent before the check finished (or the script was blocked)
+        if not _turnstile_ok(token, client_ip()):
+            return "captcha-failed"
     return None
 
 def bot_refused(reason, what):
     log_activity("blocked", what, f"bot check: {reason}")
-    flash("We could not confirm you are a person. Please reload the page and try again.", "error")
+    print(f"[bot] {what} refused: {reason}")             # the reason is for the owner's log, never for the visitor of a bot
+    if reason in ("captcha-missing", "captcha-failed"):
+        flash("The security check did not finish. Wait a moment and press the button again. If it keeps happening, "
+              "turn off ad-blockers for this site and reload the page.", "error")
+    elif reason == "form-token":
+        flash("This page was open for too long. Please reload it and try again.", "error")
+    else:
+        flash("We could not confirm you are a person. Please reload the page and try again.", "error")
 
 def email_verification_on():
     """Sign-up proof of inbox needs a working mailer; without one (local development) accounts are trusted at once."""

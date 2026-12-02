@@ -246,3 +246,34 @@ def test_csp_without_turnstile_stays_closed(client):
 def test_robots_txt_keeps_private_pages_out_of_search(client):
     r = client.get("/robots.txt")
     assert r.status_code == 200 and b"Disallow: /admin" in r.data and b"Disallow: /api/" in r.data
+
+
+def test_visitor_is_told_what_to_do_when_the_robot_check_did_not_finish(bots_on, monkeypatch):
+    monkeypatch.setattr(A, "BOT_MIN_SECONDS", 0)
+    monkeypatch.setattr(A, "TURNSTILE_ON", True); monkeypatch.setattr(A, "TURNSTILE_SITE", "site"); monkeypatch.setattr(A, "TURNSTILE_SECRET", "sec")
+    monkeypatch.setattr(A, "_turnstile_ok", lambda tok, ip: False)
+    tok = _form_token(bots_on)
+    missing = _login_post(bots_on, ft=tok)
+    assert missing.status_code == 400 and b"security check did not finish" in missing.data
+    failed = _login_post(bots_on, ft=tok, **{"cf-turnstile-response": "x"})
+    assert failed.status_code == 400 and b"security check did not finish" in failed.data
+    stale = _login_post(bots_on, ft="old-token")
+    assert b"open for too long" in stale.data or b"security check did not finish" in stale.data
+
+
+def test_turnstile_reason_codes_reach_the_log_but_not_the_secret(monkeypatch, capsys):
+    class R:
+        ok = True; status_code = 200
+        def json(self): return {"success": False, "error-codes": ["invalid-input-secret"]}
+    monkeypatch.setattr(A, "TURNSTILE_SECRET", "sup3r-s3cret")
+    monkeypatch.setattr(A.requests, "post", lambda *a, **k: R())
+    assert A._turnstile_ok("tok", "1.2.3.4") is False
+    out = capsys.readouterr().out
+    assert "invalid-input-secret" in out and "sup3r-s3cret" not in out
+
+
+def test_the_form_script_waits_for_the_token_and_is_served_from_this_site(bots_on, monkeypatch):
+    monkeypatch.setattr(A, "TURNSTILE_ON", True); monkeypatch.setattr(A, "TURNSTILE_SITE", "site")
+    html = bots_on.get("/login", headers=UA).data
+    assert b'data-callback="gfTsDone"' in html and b"/static/js/botguard.js" in html
+    assert bots_on.get("/static/js/botguard.js").status_code == 200

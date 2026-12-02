@@ -4,6 +4,7 @@
        style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;opacity:0;overflow:hidden"/>
 <input type="hidden" name="ft" value="{{ _b.ft }}"/>
 {% if _b.site %}
-<div class="cf-turnstile" data-sitekey="{{ _b.site }}" data-appearance="interaction-only" style="margin:10px 0"></div>
-{% if _b.script %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
+<div class="cf-turnstile" data-sitekey="{{ _b.site }}" data-appearance="interaction-only" data-callback="gfTsDone" style="margin:10px 0"></div>
+{% if _b.script %}<script src="{{ url_for('static', filename='js/botguard.js') }}" defer></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
 {% endif %}
