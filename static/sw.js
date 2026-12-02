@@ -7,7 +7,7 @@
  *  - /offline is pre-cached and used when nothing else is available.
  *  - Saved pages are wiped on logout so the next person never sees them.
  */
-const VERSION = 'v8';
+const VERSION = 'v9';
 const STATIC = 'gf-static-' + VERSION;
 const PAGES = 'gf-pages-' + VERSION;
 const SLOW_MS = 3500;               // after this, prefer the saved copy of a page
@@ -19,6 +19,7 @@ const PRECACHE = [
   '/static/js/app.js',
   '/static/js/offline-sync.js',
   '/static/js/ui.js',
+  '/static/js/updates.js',
   '/static/vendor/fontawesome/css/all.min.css',
   '/static/vendor/fontawesome/webfonts/fa-solid-900.woff2',
   '/static/manifest.json',

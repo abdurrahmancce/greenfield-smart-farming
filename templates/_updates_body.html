@@ -1,0 +1,65 @@
+{# Shared by the signed-in and the public Updates page. All text comes from changelog.py (static, escaped by Jinja). #}
+<div class="upd-wrap" data-upd>
+  <section class="upd-hero" aria-labelledby="updTitle">
+    <div class="upd-hero-ic" aria-hidden="true"><i class="fas fa-rocket"></i></div>
+    <div>
+      <h2 id="updTitle">Everything we have shipped</h2>
+      <p>{{ releases|length }} updates since the project started on {{ first_date|nicedate_long }}.
+         Latest: <strong>{{ releases[-1].title }}</strong> ({{ releases[-1].date|nicedate }}).</p>
+    </div>
+  </section>
+
+  <div class="upd-tabs" role="tablist" aria-label="Updates">
+    <button type="button" class="upd-tab" role="tab" id="tabHistory" aria-controls="panelHistory" aria-selected="true">
+      Update history <span class="upd-count">{{ releases|length }}</span></button>
+    <button type="button" class="upd-tab" role="tab" id="tabFuture" aria-controls="panelFuture" aria-selected="false" tabindex="-1">
+      Future updates <span class="upd-count">{{ future|length }}</span></button>
+  </div>
+
+  <div id="panelHistory" role="tabpanel" aria-labelledby="tabHistory">
+    <div class="upd-tools">
+      <div class="upd-chips" role="group" aria-label="Filter by type">
+        <button type="button" class="upd-chip" data-filter="all" aria-pressed="true">All <span>{{ releases|length }}</span></button>
+        {% for key, label in tags.items() if tag_counts.get(key) %}
+        <button type="button" class="upd-chip" data-filter="{{ key }}" aria-pressed="false">
+          <i class="upd-dot" data-tag="{{ key }}" aria-hidden="true"></i>{{ label }} <span>{{ tag_counts[key] }}</span></button>
+        {% endfor %}
+      </div>
+      <button type="button" class="upd-order" id="updOrder" aria-pressed="false">
+        <i class="fas fa-arrow-down-short-wide" aria-hidden="true"></i> <span id="updOrderLabel">Oldest first</span></button>
+    </div>
+    <p class="upd-note" id="updNote" aria-live="polite">{{ releases|length }} updates, oldest first.</p>
+
+    <ol class="upd-list" id="updList">
+      {% for r in releases %}
+      <li class="upd-item" data-tag="{{ r.tag }}" id="{{ r.version }}">
+        <span class="upd-num" aria-label="Update {{ loop.index }}">{{ loop.index }}</span>
+        <div class="upd-main">
+          <div class="upd-meta">
+            <time class="upd-date" datetime="{{ r.date }}">{{ r.date|nicedate }}</time>
+            <span class="upd-tag"><i class="upd-dot" data-tag="{{ r.tag }}" aria-hidden="true"></i>{{ tags[r.tag] }}</span>
+          </div>
+          <h3>{{ r.title }}</h3>
+          <p>{{ r.text }}</p>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+
+  <div id="panelFuture" role="tabpanel" aria-labelledby="tabFuture" hidden>
+    <p class="upd-note">What we plan to do next. These are intentions, not promises, and no dates are given.</p>
+    <ol class="upd-list">
+      {% for f in future %}
+      <li class="upd-item">
+        <span class="upd-num upd-num-future" aria-hidden="true"><i class="fas fa-flag-checkered"></i></span>
+        <div class="upd-main">
+          <div class="upd-meta"><span class="upd-status">{{ f.status }}</span></div>
+          <h3>{{ f.title }}</h3>
+          <p>{{ f.text }}</p>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </div>
+</div>

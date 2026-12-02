@@ -16,6 +16,7 @@ from flask import (Flask, render_template, request, redirect,
 import i18n
 import vision
 import farm_tasks
+import changelog
 import time
 from itsdangerous import URLSafeTimedSerializer
 
@@ -239,7 +240,8 @@ def migrate_db(conn):
         ("users", "verify_token",   "TEXT"),                   # SHA-256 of the e-mail link token (never the token itself)
         ("users", "verify_expires", "TEXT"),
         ("users", "verify_pending", "INTEGER DEFAULT 0"),     # 1 = sign-up still waiting for the link (may be cleaned up)
-        ("users", "pending_email",  "TEXT"),                   # new address waiting to be confirmed (e-mail change)
+        ("users", "pending_email",  "TEXT"),
+        ("users", "seen_release",   "TEXT"),                   # last "What's new" update this person has seen (changelog.py)                   # new address waiting to be confirmed (e-mail change)
         ("price_history", "user_id", "INTEGER"),
         ("price_history", "source", "TEXT DEFAULT 'live'"),
     ]
@@ -940,13 +942,13 @@ def current_user():
         return None
     conn = get_db()
     user = conn.execute(
-        "SELECT id, name, email, role, created_at, avatar_color, avatar_photo, account_id FROM users WHERE id=?",
+        "SELECT id, name, email, role, created_at, avatar_color, avatar_photo, account_id, seen_release FROM users WHERE id=?",
         (session["user_id"],)
     ).fetchone()
     if user and not user["account_id"]:
         ensure_account_id(conn, user["id"])
         user = conn.execute(
-            "SELECT id, name, email, role, created_at, avatar_color, avatar_photo, account_id FROM users WHERE id=?",
+            "SELECT id, name, email, role, created_at, avatar_color, avatar_photo, account_id, seen_release FROM users WHERE id=?",
             (session["user_id"],)
         ).fetchone()
     conn.close()
@@ -958,6 +960,26 @@ def _csp_nonce():
     if "csp_nonce" not in g:
         g.csp_nonce = secrets.token_urlsafe(16)
     return g.csp_nonce
+
+def whats_new_for(user):
+    """The "What's new" pop-up for this person: every update newer than the last one they saw (None = nothing to show).
+    Demo visitors get no pop-up (they can still open the Updates page)."""
+    if not user or user["role"] == "demo":
+        return None
+    try:
+        seen = user["seen_release"]
+    except (IndexError, KeyError):
+        seen = None
+    fresh = changelog.unseen_after(seen)
+    if not fresh:
+        return None
+    days = []                                                  # newest day first, newest update first inside a day
+    for r in fresh:
+        if days and days[-1]["date"] == r["date"]:
+            days[-1]["items"].append(r)
+        else:
+            days.append({"date": r["date"], "items": [r]})
+    return {"latest": fresh[0], "days": days, "count": len(fresh)}
 
 @app.context_processor
 def inject_user():
@@ -973,9 +995,44 @@ def inject_user():
         "lang": lang,
         "is_bn": lang == "bn",
         "avatar_url": avatar_url,
+        "whats_new": whats_new_for(user),
+        "changelog_tags": changelog.TAGS,
         "is_admin": is_admin(user),
         "storage_label": "Secure Cloud Database (PostgreSQL)" if USE_POSTGRES else "Local SQLite Database",
     }
+
+
+# ── Updates: project history + "What's new" ──────────────────────────
+def _fmt_date(iso, long=False):
+    d = datetime.strptime(iso, "%Y-%m-%d")
+    return f"{d.day} {d.strftime('%B' if long else '%b')} {d.year}"
+
+app.jinja_env.filters["nicedate"] = _fmt_date
+app.jinja_env.filters["nicedate_long"] = lambda iso: _fmt_date(iso, True)
+
+@app.route("/updates")
+def updates_page():
+    """Everything done since the project started (public: it is the project's progress log) and what is planned."""
+    if "user_id" in session:                      # reading the whole list = caught up
+        conn = get_db()
+        conn.execute("UPDATE users SET seen_release=? WHERE id=?", (changelog.CURRENT, session["user_id"]))
+        conn.commit()
+        conn.close()
+    tag_counts = {}
+    for r in changelog.RELEASES:
+        tag_counts[r["tag"]] = tag_counts.get(r["tag"], 0) + 1
+    return render_template("updates.html" if "user_id" in session else "updates_public.html",
+                           releases=changelog.RELEASES, future=changelog.FUTURE, tags=changelog.TAGS,
+                           tag_counts=tag_counts, first_date=changelog.RELEASES[0]["date"])
+
+@app.route("/api/updates/seen", methods=["POST"])
+@login_required
+def updates_seen():
+    conn = get_db()
+    conn.execute("UPDATE users SET seen_release=? WHERE id=?", (changelog.CURRENT, session["user_id"]))
+    conn.commit()
+    conn.close()
+    return jsonify({"ok": True, "current": changelog.CURRENT})
 
 # ── Language layer: every page is authored in English, translated on the way out ──
 @app.after_request
@@ -1193,8 +1250,9 @@ def register():
             else:
                 verify = email_verification_on()
                 conn.execute(
-                    "INSERT INTO users (name,email,password,email_verified,verify_pending) VALUES (?,?,?,?,?)",
-                    (name, email, generate_password_hash(password), 0 if verify else 1, 1 if verify else 0)
+                    "INSERT INTO users (name,email,password,email_verified,verify_pending,seen_release) VALUES (?,?,?,?,?,?)",
+                    (name, email, generate_password_hash(password), 0 if verify else 1, 1 if verify else 0,
+                     changelog.CURRENT)               # a brand-new account has nothing "new" to catch up on
                 )
                 conn.commit()
                 user = conn.execute("SELECT id,name,email FROM users WHERE email=?",(email,)).fetchone()
@@ -1360,8 +1418,8 @@ def start_demo():
         return redirect(url_for("login"))
     throttle_hit("demo:" + ip)
     tag = secrets.token_hex(5)
-    conn.execute("INSERT INTO users (name,email,password,role) VALUES (?,?,?,?)",
-                 ("Demo Farmer", f"demo-{tag}@demo.invalid", generate_password_hash(secrets.token_urlsafe(32)), "demo"))
+    conn.execute("INSERT INTO users (name,email,password,role,seen_release) VALUES (?,?,?,?,?)",
+                 ("Demo Farmer", f"demo-{tag}@demo.invalid", generate_password_hash(secrets.token_urlsafe(32)), "demo", changelog.CURRENT))
     uid = conn.execute("SELECT id FROM users WHERE email=?", (f"demo-{tag}@demo.invalid",)).fetchone()["id"]
     ensure_account_id(conn, uid)
     seed_demo_data(conn, uid)
@@ -1433,8 +1491,8 @@ def google_callback():
             # Register new user via Google
             fake_pw = generate_password_hash(secrets.token_hex(32))
             conn.execute(
-                "INSERT INTO users (name, email, password, google_id, email_verified) VALUES (?,?,?,?,1)",
-                (name, email, fake_pw, google_id)
+                "INSERT INTO users (name, email, password, google_id, email_verified, seen_release) VALUES (?,?,?,?,1,?)",
+                (name, email, fake_pw, google_id, changelog.CURRENT)
             )
             conn.commit()
             new_user = conn.execute("SELECT id, name FROM users WHERE email=?", (email,)).fetchone()

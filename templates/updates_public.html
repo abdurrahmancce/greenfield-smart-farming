@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <script nonce="{{ csp_nonce }}">
+    (function () { var s = localStorage.getItem('gf-theme'); if (s === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); })();
+  </script>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover"/>
+  <meta name="description" content="GreenField Smart Farming - the full list of updates since the project started, and what is planned next."/>
+  <title>Updates — GreenField Smart Farming</title>
+  <meta name="theme-color" content="#1B5E20"/>
+  <link rel="manifest" href="/static/manifest.json"/>
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png"/>
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&family=Hind+Siliguri:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <style>
+    body{margin:0}
+    .pub-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;background:#0A120C;color:#fff}
+    .pub-bar a{color:#fff;text-decoration:none;font-weight:700}
+    .pub-links{display:flex;gap:16px;font-size:14px}
+    .pub-main{padding:26px 16px 60px}
+  </style>
+</head>
+<body>
+  <header class="pub-bar">
+    <a href="{{ url_for('index') }}"><i class="fas fa-seedling" aria-hidden="true"></i> GreenField</a>
+    <nav class="pub-links" aria-label="Account">
+      <a href="{{ url_for('login') }}">Sign in</a>
+      <a href="{{ url_for('register') }}">Create account</a>
+    </nav>
+  </header>
+  <main class="pub-main">
+    {% include "_updates_body.html" %}
+  </main>
+  <script src="{{ url_for('static', filename='js/updates.js') }}" defer></script>
+</body>
+</html>

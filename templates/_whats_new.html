@@ -1,0 +1,32 @@
+{# "What's new" pop-up: shown once after each deploy to a signed-in person (see whats_new_for in app.py). #}
+{% if whats_new and request.endpoint != 'updates_page' %}
+<div class="wn-overlay" id="whatsNew" hidden>
+  <div class="wn-modal" role="dialog" aria-modal="true" aria-labelledby="wnTitle" aria-describedby="wnLead" tabindex="-1">
+    <div class="wn-head">
+      <h2 id="wnTitle">What’s new</h2>
+      <button type="button" class="wn-x" id="wnClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="wn-body">
+      <div class="wn-latest">
+        <span class="wn-pill">Update</span>
+        <h3>Latest update: {{ whats_new.latest.date|nicedate_long }}</h3>
+        <p id="wnLead">{% if whats_new.count == 1 %}One change since you last visited.{% else %}{{ whats_new.count }} changes since you last visited, newest first.{% endif %}</p>
+      </div>
+      {% for day in whats_new.days %}
+      <h4 class="wn-day">{{ day.date|nicedate }}</h4>
+      {% for r in day['items'] %}
+      <article class="wn-card">
+        <span class="upd-tag"><i class="upd-dot" data-tag="{{ r.tag }}" aria-hidden="true"></i>{{ changelog_tags[r.tag] }}</span>
+        <h5>{{ r.title }}</h5>
+        <p>{{ r.text }}</p>
+      </article>
+      {% endfor %}
+      {% endfor %}
+    </div>
+    <div class="wn-foot">
+      <a class="wn-all" id="wnAll" href="{{ url_for('updates_page') }}">View all updates</a>
+      <button type="button" class="wn-ok" id="wnOk">Got it</button>
+    </div>
+  </div>
+</div>
+{% endif %}
