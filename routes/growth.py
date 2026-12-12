@@ -1,5 +1,5 @@
 """Growth routes (blueprint). Shared helpers are imported from app.py, which registers this blueprint after defining them."""
-from flask import Blueprint
+from flask import Blueprint, jsonify
 
 bp = Blueprint("growth", __name__)
 
@@ -44,29 +44,13 @@ def growth_page():
 @bp.route("/growth/add", methods=["POST"])
 @login_required
 def add_growth():
-    uid = current_user()["id"]
-    planting_date= valid_date(request.form.get("planting_date"))
-    expected_days= to_int(request.form.get("expected_days", 90), 1, 1500, 90)
-    growth_stage = clip(request.form.get("growth_stage","Seedling"), 40)
-    notes        = clip(request.form.get("notes",""), 1000)
+    from app import save_growth_entry
     conn = get_db()
-    farm_id = owned_farm_id(conn, uid, request.form.get("farm_id"))
-    if not farm_id or not planting_date:
-        conn.close()
-        flash("Choose one of your farms and a valid planting date.", "error")
-        return redirect(url_for("growth.growth_page"))
-    ph = "%s" if USE_POSTGRES else "?"
-    # Calculate harvest date
-    from datetime import timedelta
-    pd = datetime.strptime(planting_date, "%Y-%m-%d")
-    harvest_date = (pd + timedelta(days=expected_days)).strftime("%Y-%m-%d")
-    conn.execute(
-        f"INSERT INTO crop_growth (farm_id,user_id,planting_date,expected_days,harvest_date,growth_stage,notes) VALUES ({ph},{ph},{ph},{ph},{ph},{ph},{ph})",
-        (farm_id, uid, planting_date, expected_days, harvest_date, growth_stage, notes)
-    )
-    conn.commit()
+    ok, msg = save_growth_entry(conn, current_user()["id"], request.form)
     conn.close()
-    flash("✅ Growth record added.", "success")
+    if request.headers.get("X-GF-Fetch"):
+        return jsonify({"ok": ok, "msg": msg}), (200 if ok else 400)
+    flash(msg, "success" if ok else "error")
     return redirect(url_for("growth.growth_page"))
 
 @bp.route("/growth/update/<int:gid>", methods=["POST"])

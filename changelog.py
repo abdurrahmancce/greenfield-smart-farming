@@ -158,6 +158,10 @@ _ENTRIES = [
     _r("2026-12-11", "feature", "Plan before planting",
        "A new page estimates profit before you spend: choose a crop and land size, type the costs you expect, "
        "and see a low, typical and high result, the break-even price and what happens if the price moves by 20 percent."),
+    _r("2026-12-12", "fix", "Works better without internet",
+       "The main pages are now saved on your phone in the background, so they open with no signal even if you never "
+       "visited them, and a saved page no longer disappears after 12 hours. Notes and growth records you write offline "
+       "are now kept and sent automatically when the internet returns, like expenses and irrigation."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

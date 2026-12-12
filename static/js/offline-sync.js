@@ -1,5 +1,5 @@
 /* GreenField offline entries.
- * Expense and irrigation forms are saved on the phone when there is no network (or the server
+ * Expense, irrigation, note and growth forms are saved on the phone when there is no network (or the server
  * does not answer), and sent to /api/offline/sync as soon as the connection is back.
  * - Each entry has a random id (cid): a retry can never create a duplicate on the server.
  * - Entries are tagged with the signed-in user; they are only ever sent for that same user.
@@ -16,12 +16,14 @@
           waiting: function (n) { return '📴 ' + n + ' entr' + (n === 1 ? 'y' : 'ies') + ' waiting to sync'; },
           synced: function (n) { return '✅ ' + n + ' offline entr' + (n === 1 ? 'y' : 'ies') + ' synced'; },
           bad: function (n) { return '⚠️ ' + n + ' offline entr' + (n === 1 ? 'y was' : 'ies were') + ' rejected (check farm/date/amount)'; },
-          full: 'Too many unsent entries on this phone. Please connect to the internet first.' },
+          full: 'Too many unsent entries on this phone. Please connect to the internet first.',
+          needNet: 'This needs the internet. Please try again when you are online.' },
     bn: { saved: 'নেটওয়ার্ক নেই: ফোনে সংরক্ষিত হয়েছে। ইন্টারনেট এলে নিজে থেকে পাঠানো হবে।',
           waiting: function (n) { return '📴 ' + n + 'টি এন্ট্রি সিঙ্কের অপেক্ষায়'; },
           synced: function (n) { return '✅ ' + n + 'টি অফলাইন এন্ট্রি সিঙ্ক হয়েছে'; },
           bad: function (n) { return '⚠️ ' + n + 'টি অফলাইন এন্ট্রি গ্রহণ হয়নি (খামার/তারিখ/পরিমাণ দেখুন)'; },
-          full: 'ফোনে অনেক অপ্রেরিত এন্ট্রি জমেছে। আগে ইন্টারনেটে যুক্ত হন।' }
+          full: 'ফোনে অনেক অপ্রেরিত এন্ট্রি জমেছে। আগে ইন্টারনেটে যুক্ত হন।',
+          needNet: 'এই কাজের জন্য ইন্টারনেট লাগবে। ইন্টারনেট এলে আবার চেষ্টা করুন।' }
   }[lang];
 
   function load() { try { var q = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
@@ -58,6 +60,8 @@
     var a = form.getAttribute('action') || '';
     if (/\/expenses\/add$/.test(a)) return 'expense';
     if (/\/irrigation\/add$/.test(a)) return 'irrigation';
+    if (/\/notes\/add$/.test(a)) return 'note';
+    if (/\/growth\/add$/.test(a)) return 'growth';
     return null;
   }
   function enqueue(kind, f, cid) {
@@ -70,6 +74,10 @@
 
   document.addEventListener('submit', function (ev) {
     var form = ev.target, kind = kindOf(form);
+    // Any other form (edit, delete, add farm...) cannot be saved for later: say so instead of the browser's dinosaur page.
+    if (!kind && navigator.onLine === false && !ev.defaultPrevented && (form.method || '').toLowerCase() === 'post') {
+      ev.preventDefault(); toast(T.needNet, 5000); return;
+    }
     if (!kind || ev.defaultPrevented || !form.checkValidity()) return;
     ev.preventDefault();
     var f = formData(form), cid = newId(); f.cid = cid;
@@ -117,7 +125,7 @@
         paint();
         if ((res.done || []).length) toast(T.synced(res.done.length), 5000);
         if ((res.rejected || []).length) toast(T.bad(res.rejected.length), 8000);
-        if ((res.done || []).length && /\/(expenses|irrigation)$/.test(location.pathname)) setTimeout(function () { location.reload(); }, 1200);
+        if ((res.done || []).length && /\/(expenses|irrigation|notes|growth)$/.test(location.pathname)) setTimeout(function () { location.reload(); }, 1200);
       })
       .catch(function () { /* try again later */ })
       .then(function () { busy = false; });

@@ -20,6 +20,9 @@
        color:#fff;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none}
   .btn.alt{background:transparent;color:var(--ac);border:1.5px solid var(--ac);margin-left:6px}
   small{display:block;margin-top:18px;color:var(--mut)}
+  #saved{margin-top:20px;text-align:left}
+  #saved h2{font-size:14px;margin:0 0 8px;color:var(--mut);font-weight:600}
+  #saved a{display:inline-block;margin:3px 4px 3px 0;padding:8px 12px;border-radius:999px;border:1px solid var(--ac);color:var(--ac);text-decoration:none;font-size:14px}
 </style>
 </head>
 <body>
@@ -29,6 +32,7 @@
   <p id="m">GreenField couldn't reach the internet. Pages you opened earlier are still available, and your saved data is safe on the server.</p>
   <button class="btn" data-click="gfReload" id="r">Try again</button>
   <a class="btn alt" href="/dashboard" id="d">Open Dashboard</a>
+  <div id="saved" hidden><h2 id="sh">Pages saved on this phone</h2><div id="sl"></div></div>
   <small id="s">We'll reconnect automatically as soon as you're back online.</small>
 </div>
 <script src="{{ url_for('static',filename='js/ui.js') }}"></script>
@@ -43,6 +47,27 @@
     }
   }catch(e){}
   window.addEventListener('online',()=>location.reload());
+  // List the pages this phone has saved, so the user can open any of them.
+  (function(){
+    var bn=(document.cookie.match(/gf_lang=(bn)/)||localStorage.getItem('gf_lang')==='bn');
+    var N={'/dashboard':['Dashboard','ড্যাশবোর্ড'],'/farms':['Farm Management','খামার ব্যবস্থাপনা'],'/notes':['Farm Notes','খামারের নোট'],
+      '/growth':['Growth Tracker','ফসলের বৃদ্ধি'],'/irrigation':['Irrigation Log','সেচের খাতা'],'/expenses':['Expense Tracker','আয়-ব্যয়'],
+      '/market':['Market Prices','বাজারদর'],'/calendar':['Crop Calendar','ফসল ক্যালেন্ডার'],'/forecast':['Forecast','পূর্বাভাস'],
+      '/planner':['Plan Before Planting','চাষের আগে হিসাব'],'/weather':['Weather','আবহাওয়া'],'/analytics':['Analytics','বিশ্লেষণ'],
+      '/disease':['Disease Check','রোগ শনাক্তকরণ'],'/fertilizer':['Fertilizer','সার'],'/updates':["What's new",'নতুন কী']};
+    if(!('caches' in window)) return;
+    caches.keys().then(function(ks){
+      var k=ks.filter(function(x){return x.indexOf('gf-pages-')===0;})[0]; if(!k) return null;
+      return caches.open(k).then(function(c){return c.keys();});
+    }).then(function(reqs){
+      if(!reqs) return;
+      var seen={}, box=document.getElementById('sl');
+      reqs.forEach(function(r){var u=new URL(r.url); if(u.search||seen[u.pathname]||!N[u.pathname]) return; seen[u.pathname]=1;
+        var a=document.createElement('a'); a.href=u.pathname; a.textContent=N[u.pathname][bn?1:0]; box.appendChild(a);});
+      if(box.children.length){ document.getElementById('sh').textContent=bn?'এই ফোনে সংরক্ষিত পেজ':'Pages saved on this phone';
+        document.getElementById('saved').hidden=false; }
+    }).catch(function(){});
+  })();
 </script>
 </body>
 </html>

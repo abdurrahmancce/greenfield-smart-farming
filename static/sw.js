@@ -1,16 +1,24 @@
-/* GreenField Service Worker v7
+/* GreenField Service Worker v10
  *
  * Served from /sw.js (site root) so it really controls every page.
  *  - Pages: network first, but if the server is slow (Render free tier waking up)
  *    or offline, the last saved copy of that page is shown instead.
  *  - Static files + CDN fonts/icons/libraries: stale-while-revalidate.
  *  - /offline is pre-cached and used when nothing else is available.
- *  - Saved pages are wiped on logout so the next person never sees them.
+ *  - Saved pages are wiped on logout (and when the language changes) so the next person never sees them.
+ *  - A saved page older than 12 h is NOT thrown away: it is used when the network is down (up to 30 days),
+ *    otherwise a farmer who opens the app the next morning without signal would see nothing.
+ *  - The app asks us to save the main pages in the background while online ('warm'), so they open offline
+ *    even if the farmer never visited them.
  */
-const VERSION = 'v9';
+const VERSION = 'v10';
 const STATIC = 'gf-static-' + VERSION;
 const PAGES = 'gf-pages-' + VERSION;
-const SLOW_MS = 3500;               // after this, prefer the saved copy of a page
+const SLOW_MS = 3500;               // after this, prefer the saved copy of a page (if it is under 12 h old)
+const FRESH_MS = 12 * 3600 * 1000;  // a copy younger than this may replace a slow network
+const MAX_OFFLINE_MS = 30 * 24 * 3600 * 1000;   // a copy is kept this long for use when there is no network at all
+const WARM_OK = ['/dashboard','/farms','/notes','/growth','/irrigation','/expenses','/market','/calendar','/forecast',
+                 '/planner','/weather','/analytics','/disease','/fertilizer','/updates'];
 const bc = ('BroadcastChannel' in self) ? new BroadcastChannel('gf-sw') : null;
 
 const PRECACHE = [
@@ -18,6 +26,7 @@ const PRECACHE = [
   '/static/css/style.css',
   '/static/js/app.js',
   '/static/js/offline-sync.js',
+  '/static/js/offline-warm.js',
   '/static/js/ui.js',
   '/static/js/updates.js',
   '/static/vendor/fontawesome/css/all.min.css',
@@ -54,16 +63,20 @@ async function handleNavigation(req) {
     await caches.delete(PAGES);
     return fetch(req).catch(() => caches.match('/offline'));
   }
+  if (url.pathname.startsWith('/set-language/')) await caches.delete(PAGES);   // saved pages are in the old language
   // Never keep account pages / downloads in the offline cache.
   if (url.pathname.startsWith('/verify-email/') || url.pathname.startsWith('/reset-password/') || url.pathname.startsWith('/account') || url.pathname.startsWith('/sensors/') || url.pathname === '/profile') {
     return fetch(req).catch(() => caches.match('/offline'));
   }
 
   const pages = await caches.open(PAGES);
-  let saved = await pages.match(req);
-  if (saved) {                                       // saved copies expire after 12 hours
+  let saved = await pages.match(req, { ignoreVary: true });
+  let fresh = false;
+  if (saved) {
     const at = Number(saved.headers.get('x-gf-saved-at') || 0);
-    if (!at || Date.now() - at > 12 * 3600 * 1000) { await pages.delete(req); saved = undefined; }
+    const age = Date.now() - at;
+    if (!at || age > MAX_OFFLINE_MS) { await pages.delete(req); saved = undefined; }
+    else fresh = age <= FRESH_MS;                    // an older copy is only used if the network is down
   }
 
   const network = fetch(req).then(res => {
@@ -81,11 +94,11 @@ async function handleNavigation(req) {
     return network.catch(() => caches.match('/offline'));
   }
 
-  // We have a saved copy: use it if the network fails or is slow.
+  // We have a saved copy: use it if the network fails (always) or is slow (only while it is fresh).
   return new Promise(resolve => {
     let done = false;
     const finish = r => { if (!done) { done = true; resolve(r); } };
-    const timer = setTimeout(() => {
+    const timer = !fresh ? null : setTimeout(() => {
       if (!done) {
         bc && bc.postMessage({ type: 'stale', path: url.pathname });
         finish(saved);
@@ -132,6 +145,30 @@ self.addEventListener('fetch', e => {
   }
 });
 
+
+
+// ── Background saving of the main pages (so they open with no signal) ──
+self.addEventListener('message', e => {
+  const d = e.data || {};
+  if (d.type !== 'warm' || !Array.isArray(d.urls)) return;
+  const urls = d.urls.filter(u => WARM_OK.includes(u));       // only our own known pages, never anything the page sends
+  e.waitUntil((async () => {
+    const pages = await caches.open(PAGES);
+    let saved = 0;
+    for (const u of urls) {
+      try {
+        const res = await fetch(new Request(u, { credentials: 'same-origin' }));
+        if (res.redirected && new URL(res.url).pathname === '/login') break;      // not signed in: stop
+        if (!cacheable(res)) continue;
+        const h = new Headers(res.headers); h.set('x-gf-saved-at', String(Date.now()));
+        const b = await res.blob();
+        await pages.put(new Request(u), new Response(b, { status: res.status, statusText: res.statusText, headers: h }));
+        saved++;
+      } catch (_) { break; }                                       // network gone: try again next time
+    }
+    bc && bc.postMessage({ type: 'warmed', count: saved });
+  })());
+});
 
 // ── Push alerts (rain / storm / disease risk) ─────────────────────
 self.addEventListener('push', e => {

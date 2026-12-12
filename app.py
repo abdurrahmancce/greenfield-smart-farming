@@ -1950,21 +1950,12 @@ def notes():
 @app.route("/notes/add", methods=["POST"])
 @login_required
 def add_note():
-    uid=session["user_id"]
-    farm_id=request.form.get("farm_id","").strip()
-    title=request.form.get("title","Observation").strip() or "Observation"
-    note=request.form.get("note","").strip()
-    category=request.form.get("category","General").strip()
-    if not farm_id or not note:
-        flash("Farm and note text are required.","error")
-        return redirect(url_for("notes"))
-    conn=get_db()
-    if not conn.execute("SELECT id FROM farms WHERE id=? AND user_id=?",(farm_id,uid)).fetchone():
-        conn.close(); flash("Invalid farm.","error"); return redirect(url_for("notes"))
-    conn.execute("INSERT INTO crop_notes (farm_id,user_id,title,note,category) VALUES (?,?,?,?,?)",
-                 (farm_id,uid,title,note,category))
-    conn.commit(); conn.close()
-    flash("📝 Note saved!", "success")
+    conn = get_db()
+    ok, msg = save_note_entry(conn, session["user_id"], request.form)
+    conn.close()
+    if request.headers.get("X-GF-Fetch"):
+        return jsonify({"ok": ok, "msg": msg}), (200 if ok else 400)
+    flash(msg, "success" if ok else "error")
     return redirect(url_for("notes"))
 
 @app.route("/notes/edit/<int:nid>", methods=["POST"])
@@ -2449,6 +2440,48 @@ def save_irrigation_entry(conn, uid, f):
     conn.commit()
     return True, "✅ Irrigation logged."
 
+def save_note_entry(conn, uid, f):
+    title    = clip(f.get("title", "") or "Observation", 120) or "Observation"
+    note     = clip(f.get("note", ""), 5000).strip()
+    category = clip(f.get("category", "General"), 40) or "General"
+    farm_id  = owned_farm_id(conn, uid, f.get("farm_id"))
+    if not farm_id or not note:
+        return False, "Farm and note text are required."
+    claim = _claim_cid(conn, uid, f.get("cid"))
+    if claim is None:
+        return False, "Invalid entry id."
+    if claim is False:
+        return True, "📝 Note already saved."
+    ph = "%s" if USE_POSTGRES else "?"
+    conn.execute(f"INSERT INTO crop_notes (farm_id,user_id,title,note,category) VALUES ({ph},{ph},{ph},{ph},{ph})",
+                 (farm_id, uid, title, note, category))
+    conn.commit()
+    return True, "📝 Note saved!"
+
+def save_growth_entry(conn, uid, f):
+    planting_date = valid_date(f.get("planting_date"))
+    expected_days = to_int(f.get("expected_days", 90) or 90, 1, 1500, 90)
+    growth_stage  = clip(f.get("growth_stage", "Seedling"), 40)
+    notes         = clip(f.get("notes", ""), 1000)
+    farm_id       = owned_farm_id(conn, uid, f.get("farm_id"))
+    if not farm_id or not planting_date:
+        return False, "Choose one of your farms and a valid planting date."
+    claim = _claim_cid(conn, uid, f.get("cid"))
+    if claim is None:
+        return False, "Invalid entry id."
+    if claim is False:
+        return True, "✅ Growth record already saved."
+    from datetime import timedelta
+    harvest = (datetime.strptime(planting_date, "%Y-%m-%d") + timedelta(days=expected_days)).strftime("%Y-%m-%d")
+    ph = "%s" if USE_POSTGRES else "?"
+    conn.execute(f"INSERT INTO crop_growth (farm_id,user_id,planting_date,expected_days,harvest_date,growth_stage,notes) VALUES ({ph},{ph},{ph},{ph},{ph},{ph},{ph})",
+                 (farm_id, uid, planting_date, expected_days, harvest, growth_stage, notes))
+    conn.commit()
+    return True, "✅ Growth record added."
+
+OFFLINE_SAVERS = {"expense": save_expense_entry, "irrigation": save_irrigation_entry,
+                  "note": save_note_entry, "growth": save_growth_entry}
+
 @app.route("/api/offline/sync", methods=["POST"])
 @login_required
 def api_offline_sync():
@@ -2473,7 +2506,7 @@ def api_offline_sync():
         if not cid:
             rejected.append({"cid": cid, "reason": "missing id"}); continue
         try:
-            fn = save_expense_entry if e.get("kind") == "expense" else save_irrigation_entry if e.get("kind") == "irrigation" else None
+            fn = OFFLINE_SAVERS.get(e.get("kind"))
             if fn is None:
                 rejected.append({"cid": cid, "reason": "unknown kind"}); continue
             ok, msg = fn(conn, uid, f)

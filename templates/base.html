@@ -540,6 +540,7 @@
 <meta name="gf-uid" content="{{ session.get('user_id','') }}">
 <meta name="gf-lang" content="{{ lang|default('en') }}">
 <script src="{{ url_for('static',filename='js/offline-sync.js') }}" defer></script>
+<script src="{{ url_for('static',filename='js/offline-warm.js') }}" defer></script>
 <script src="{{ url_for('static',filename='js/updates.js') }}" defer></script>
 <script nonce="{{ csp_nonce }}">
 // ── Sidebar toggle ──
