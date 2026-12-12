@@ -58,6 +58,7 @@
 {% endif %}
 
 {% if tot and tot.partial %}<p class="fc-note" style="margin:-8px 0 14px">⚠️ {{ tr('Some farms have no “costs still to come” yet — those profits are upper bounds.','কিছু খামারে “বাকি খরচ” দেওয়া নেই — সেগুলোর লাভ সর্বোচ্চ সীমা।') }}</p>{% endif %}
+<p class="fc-note" style="margin:0 0 14px">{{ tr('Not planted yet? Try','এখনো চাষ শুরু করেননি? চেষ্টা করুন') }} <a href="{{ url_for('forecast.planner_page') }}">{{ tr('Plan Before Planting','চাষের আগে হিসাব') }}</a>.</p>
 {% if not rows %}
 <div class="card"><div class="card-body fc-note" style="text-align:center;padding:36px">{{ tr('Add a farm first (Farm Management) to see a forecast.','পূর্বাভাস দেখতে আগে একটি খামার যোগ করুন।') }}</div></div>
 {% endif %}

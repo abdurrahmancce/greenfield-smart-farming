@@ -147,3 +147,40 @@ def season_summary(rows):
         a["acres"] = round(a["acres"], 1)
         out.append(a)
     return out
+
+
+# ── Plan before planting ─────────────────────────────────────────────────────────────────────────────────────────
+# The same arithmetic as the forecast, but for a field that is not planted yet: the farmer types the costs they expect.
+# No cost figure is built in, because real costs differ a lot by district, season and variety - only the farmer knows them.
+PLAN_COSTS = ("seed", "fertilizer", "labour", "irrigation", "pesticide", "other")
+PRICE_STEPS = (-0.2, 0.0, 0.2)       # "what if the price is 20% lower / higher" at the typical yield
+
+
+def plan_crop(crop_key, area, price, costs, yield_override=None):
+    """Estimate for a crop that has not been planted. costs: {name: taka} (only the entered ones).
+    Returns forecast_farm()'s dict plus 'breakdown' (each cost and its share) and 'price_steps' (typical-case profit
+    if the price moves by -20% / 0 / +20%). With no cost entered at all the profit is only an upper bound ('partial')."""
+    total = sum(max(0.0, float(v)) for v in costs.values())
+    res = forecast_farm(crop_key, area, price, 0.0, 0.0, yield_override, remaining_cost=total if total > 0 else None)
+    if not res["ok"]:
+        return res
+    res["breakdown"] = [{"key": k, "amount": _round(float(v)), "share": _round(float(v) / total * 100) if total else 0}
+                        for k, v in costs.items() if v and float(v) > 0]
+    mid_kg = res["kg"][1]
+    res["price_steps"] = [{"pct": int(d * 100), "price": _round(price * (1 + d), 1),
+                           "profit": _round(mid_kg * price * (1 + d) - res["cost"])} for d in PRICE_STEPS]
+    return res
+
+
+def compare_crops(table, factor=FARMGATE_FACTOR):
+    """Income per acre (BEFORE any cost) for every crop in the yield table, at the haircut reference price.
+    Sorted by the typical case, best first. Income is not profit: costs differ a lot between crops."""
+    rows = []
+    for ck, (lo, mid, hi) in YIELD_KG_PER_ACRE.items():
+        ref = reference_price(ck, table)
+        if not ref:
+            continue
+        p = ref * factor
+        rows.append({"key": ck, "price": _round(p, 1), "yield": mid,
+                     "income": [_round(lo * p), _round(mid * p), _round(hi * p)], "unverified": ck in UNVERIFIED})
+    return sorted(rows, key=lambda r: -r["income"][1])

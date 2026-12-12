@@ -112,3 +112,62 @@ def forecast_save():
     conn.commit(); conn.close()
     flash("Forecast inputs saved.", "success")
     return redirect(url_for("forecast.forecast_page") + f"#farm{fid}")
+
+
+# ══════════════════════════════════════════════════════════════════
+#  PLAN BEFORE PLANTING  (same arithmetic, for a field that is not planted yet; read-only, nothing is stored)
+# ══════════════════════════════════════════════════════════════════
+PLAN_CROPS = {
+    "rice": ("Rice (milled)", "ধান (চাল হিসেবে)"), "wheat": ("Wheat", "গম"), "potato": ("Potato", "আলু"),
+    "tomato": ("Tomato", "টমেটো"), "maize": ("Maize", "ভুট্টা"), "mustard": ("Mustard", "সরিষা"),
+    "onion": ("Onion", "পেঁয়াজ"), "brinjal": ("Brinjal", "বেগুন"), "lentil": ("Lentil", "মসুর"),
+    "jute": ("Jute (fibre)", "পাট (আঁশ)"), "garlic": ("Garlic", "রসুন"), "ginger": ("Ginger", "আদা"),
+    "chilli": ("Chilli", "মরিচ"),
+}
+PLAN_COST_LABELS = {
+    "seed": ("Seed / seedlings", "বীজ / চারা"), "fertilizer": ("Fertiliser", "সার"), "labour": ("Labour", "শ্রমিক"),
+    "irrigation": ("Irrigation / fuel", "সেচ / জ্বালানি"), "pesticide": ("Pesticide", "কীটনাশক"),
+    "other": ("Other (land prep, harvest, transport)", "অন্যান্য (জমি তৈরি, ফসল তোলা, পরিবহন)"),
+}
+
+@bp.route("/planner")
+@login_required
+def planner_page():
+    uid = session["user_id"]
+    args = request.args
+    ck = (args.get("crop") or "").strip().lower()
+    state = {"crop": ck, "area": args.get("area", ""), "price": args.get("price", ""), "yield": args.get("yield", ""),
+             "costs": {k: args.get(k, "") for k in fc.PLAN_COSTS}}
+    result, error, price_src, price_note = None, "", "", ""
+    if ck:
+        area = to_float(args.get("area"), 0.01, 100000)
+        raw_price, raw_yield = (args.get("price") or "").strip(), (args.get("yield") or "").strip()
+        price_in = to_float(raw_price, 0, 100000) if raw_price else None
+        yield_in = to_float(raw_yield, 0, 100000) if raw_yield else None
+        costs, bad_cost = {}, False
+        for k in fc.PLAN_COSTS:
+            raw = (args.get(k) or "").strip()
+            if not raw:
+                continue
+            v = to_float(raw, 0, 1e9)
+            if v is None:
+                bad_cost = True
+            else:
+                costs[k] = v
+        if ck not in PLAN_CROPS or ck not in fc.YIELD_KG_PER_ACRE:
+            error = "crop"
+        elif area is None:
+            error = "area"
+        elif (raw_price and price_in is None) or (raw_yield and yield_in is None) or bad_cost:
+            error = "number"
+        else:
+            conn = get_db()
+            price, price_src, price_note = _price_for(conn, uid, ck, price_in)
+            conn.close()
+            result = fc.plan_crop(ck, area, price, costs, yield_in)
+            if not result["ok"]:
+                error, result = result["reason"], None
+    return render_template("planner.html", crops=PLAN_CROPS, cost_labels=PLAN_COST_LABELS, cost_keys=fc.PLAN_COSTS,
+                           s=state, r=result, error=error, price_src=price_src, price_note=price_note,
+                           compare=fc.compare_crops(_MARKET_FALLBACK), factor=int(fc.FARMGATE_FACTOR * 100),
+                           spread=int(fc.SPREAD * 100), maund=int(fc.MAUND_KG), unverified=fc.UNVERIFIED)

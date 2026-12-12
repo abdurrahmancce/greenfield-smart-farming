@@ -42,7 +42,7 @@ def test_changelog_is_well_formed():
 
 def test_unseen_after():
     assert C.unseen_after(C.CURRENT) == []
-    assert [r["version"] for r in C.unseen_after("u45")] == [C.VERSIONS[-1], C.VERSIONS[-2]]
+    assert [r["version"] for r in C.unseen_after(C.VERSIONS[-3])] == [C.VERSIONS[-1], C.VERSIONS[-2]]
     assert len(C.unseen_after(None)) == 6 and len(C.unseen_after("nope")) == 6
     assert len(C.unseen_after("u1", limit=5)) == 5
     assert C.unseen_after(None)[0]["version"] == C.CURRENT           # newest first

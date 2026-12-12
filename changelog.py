@@ -155,6 +155,9 @@ _ENTRIES = [
     _r("2026-12-03", "feature", "What's new and Updates page",
        "After every update a short pop-up tells you what changed, and the new Updates page lists everything "
        "done since the project started, plus what is planned next."),
+    _r("2026-12-11", "feature", "Plan before planting",
+       "A new page estimates profit before you spend: choose a crop and land size, type the costs you expect, "
+       "and see a low, typical and high result, the break-even price and what happens if the price moves by 20 percent."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.
