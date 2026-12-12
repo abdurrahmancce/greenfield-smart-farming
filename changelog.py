@@ -162,6 +162,10 @@ _ENTRIES = [
        "The main pages are now saved on your phone in the background, so they open with no signal even if you never "
        "visited them, and a saved page no longer disappears after 12 hours. Notes and growth records you write offline "
        "are now kept and sent automatically when the internet returns, like expenses and irrigation."),
+    _r("2026-12-12", "ui", "Online indicator, clearer dark mode, faster loading",
+       "A green Online / red Offline badge now sits at the top of every page. Dark mode no longer hides text (user menu, "
+       "home page, badges, money tiles, notices). Pages load faster: files are cached for a year and compressed, the "
+       "database connection is reused, and the task list shows a placeholder and works offline."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

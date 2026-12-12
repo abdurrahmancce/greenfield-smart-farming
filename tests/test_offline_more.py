@@ -44,7 +44,7 @@ def test_note_and_growth_forms_still_work_online(client):
 
 def test_service_worker_keeps_old_copies_and_warms_only_known_pages():
     sw, warm = _read("static/sw.js"), _read("static/js/offline-warm.js")
-    assert "const VERSION = 'v10'" in sw and "MAX_OFFLINE_MS" in sw
+    assert "const VERSION = 'v11'" in sw and "MAX_OFFLINE_MS" in sw
     assert "pages.delete(req); saved = undefined; }\n  }" not in sw                  # the 12 h delete is gone
     assert "/set-language/" in sw                                                    # language change wipes the saved pages
     sw_list = set(re.findall(r"'(/[a-z]+)'", sw[sw.index("const WARM_OK"):sw.index("];", sw.index("const WARM_OK"))]))

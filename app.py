@@ -126,8 +126,9 @@ class PGConnWrapper:
     """Wraps a psycopg2 connection so the rest of the app can call
     conn.execute(...) exactly like it does with sqlite3, without
     rewriting every single query in the codebase."""
-    def __init__(self, raw_conn):
+    def __init__(self, raw_conn, pool=None):
         self._conn = raw_conn
+        self._pool = pool            # when set, close() hands the connection back instead of closing it
 
     def execute(self, query, params=()):
         # SQLite uses "?" placeholders, PostgreSQL uses "%s"
@@ -161,10 +162,17 @@ class PGConnWrapper:
         self._conn.commit()
 
     def rollback(self):
-        self._conn.rollback()
+        if self._conn is not None:   # after close() the connection may already belong to another request
+            self._conn.rollback()
 
     def close(self):
-        self._conn.close()
+        conn, self._conn = self._conn, None      # idempotent: a second close() must never return it twice
+        if conn is None:
+            return
+        if self._pool is not None:
+            self._pool.put(conn)
+        else:
+            conn.close()
 
 class _CursorWrapper:
     """Wraps a psycopg2 cursor so .fetchone()/.fetchall() return
@@ -192,13 +200,35 @@ class _CursorWrapper:
             return None
 
 
+_PG_POOL = None
+def _get_pg_pool():
+    """One small pool per worker process (created lazily, after gunicorn has forked). None = pooling off."""
+    global _PG_POOL
+    if not USE_POSTGRES:
+        return None
+    if _PG_POOL is None:
+        import dbpool
+        if not dbpool.enabled():
+            return None
+        _PG_POOL = dbpool.PgPool(DATABASE_URL, psycopg2.connect)
+    return _PG_POOL
+
+
 def get_db():
     """Returns a connection object. Same .execute()/.commit()/.close()
     interface regardless of which database backend is active.
     Every connection opened during a web request is closed again when the request ends,
     even if the view crashed (otherwise errors would leak connections / keep DB locks)."""
     if USE_POSTGRES:
-        conn = PGConnWrapper(psycopg2.connect(DATABASE_URL))
+        pool = _get_pg_pool()
+        try:
+            raw = pool.get() if pool else psycopg2.connect(DATABASE_URL)
+        except Exception:
+            if not pool:
+                raise
+            _log.warning("connection pool failed, opening a direct connection", exc_info=True)
+            pool, raw = None, psycopg2.connect(DATABASE_URL)
+        conn = PGConnWrapper(raw, pool)
     else:
         conn = sqlite3.connect(DB_PATH, timeout=10)
         conn.execute("PRAGMA foreign_keys = ON")
@@ -892,6 +922,49 @@ def csrf_origin_check():
             # them is not a browser form, so it may only use the endpoints that authenticate with their own secret token.
             return jsonify({"error": "Blocked: missing Origin header."}), 403
     return None
+
+# ── Static files: versioned URLs, long cache, gzip ──────────────────────────
+@app.url_defaults
+def _version_static_urls(endpoint, values):
+    """/static/css/style.css -> /static/css/style.css?v=<file change time>. A changed file gets a new URL,
+    so browsers can keep unchanged files for a year without ever showing an old copy."""
+    if endpoint != "static" or "v" in values or not values.get("filename"):
+        return
+    try:
+        fp = os.path.normpath(os.path.join(app.static_folder, values["filename"]))
+        if fp.startswith(app.static_folder + os.sep):
+            values["v"] = int(os.stat(fp).st_mtime)
+    except OSError:
+        pass
+
+_GZ_TYPES = {"text/css", "application/javascript", "text/javascript", "application/json", "image/svg+xml", "text/plain"}
+_GZ_CACHE = {}
+
+@app.after_request
+def static_speed(resp):
+    if not request.path.startswith("/static/") or request.method not in ("GET", "HEAD") or resp.status_code != 200:
+        return resp
+    if request.args.get("v"):
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        resp.headers["Cache-Control"] = "public, max-age=300, must-revalidate"
+    if (resp.mimetype in _GZ_TYPES and "gzip" in request.headers.get("Accept-Encoding", "").lower()
+            and "Content-Encoding" not in resp.headers and resp.content_length and resp.content_length > 800):
+        import gzip as _gz
+        key = (request.path, resp.headers.get("ETag", ""), resp.content_length)
+        data = _GZ_CACHE.get(key)
+        if data is None:
+            resp.direct_passthrough = False
+            data = _gz.compress(resp.get_data(), 6, mtime=0)
+            if len(_GZ_CACHE) > 200:
+                _GZ_CACHE.clear()
+            _GZ_CACHE[key] = data
+        resp.direct_passthrough = False
+        resp.set_data(data)
+        resp.headers["Content-Encoding"] = "gzip"
+        resp.headers["Content-Length"] = str(len(data))
+    resp.headers.add("Vary", "Accept-Encoding")
+    return resp
 
 @app.after_request
 def security_headers(resp):

@@ -22,7 +22,11 @@
     <button class="btn btn-secondary btn-sm" id="pushTest" style="display:none" type="button"><i class="fas fa-paper-plane"></i> <span>{{ 'টেস্ট অ্যালার্ট' if is_bn else 'Send test alert' }}</span></button>
   </div>
   <div class="card-body">
-    <div id="tasksBox" style="font-size:13.5px;color:var(--muted)">{{ 'লোড হচ্ছে…' if is_bn else 'Loading…' }}</div>
+    <div id="tasksBox" style="font-size:13.5px;color:var(--muted)" aria-busy="true" aria-label="{{ 'লোড হচ্ছে…' if is_bn else 'Loading…' }}">
+      <div class="skel-row"><div class="skel"></div><div class="skel-lines"><div class="skel"></div><div class="skel"></div></div></div>
+      <div class="skel-row"><div class="skel"></div><div class="skel-lines"><div class="skel"></div><div class="skel"></div></div></div>
+      <div class="skel-row"><div class="skel"></div><div class="skel-lines"><div class="skel"></div><div class="skel"></div></div></div>
+    </div>
     <div style="font-size:11.5px;color:var(--muted);margin-top:10px">{{ 'সাধারণ নিয়ম ও আবহাওয়া পূর্বাভাসের ভিত্তিতে তৈরি — স্থানীয় কৃষি অফিসের পরামর্শ সবসময় অগ্রাধিকার পাবে।' if is_bn else 'Built from general crop rules and the weather forecast — always follow your local agriculture officer’s advice.' }}</div>
   </div>
 </div>
@@ -187,10 +191,13 @@
   var key = 'gf-done-' + new Date().toISOString().slice(0,10), done = {};
   try { done = JSON.parse(localStorage.getItem(key) || '{}'); } catch(e){}
   function esc(x){var d=document.createElement('div');d.textContent=x==null?'':x;return d.innerHTML;}
-  fetch('/api/today-tasks',{credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){
+  var CK = 'gf-tasks-cache';
+  function render(d, stale){
+    box.removeAttribute('aria-busy');
     if(!d.farms){ box.innerHTML = T('Add a farm to get daily tasks for it.','দৈনিক কাজ পেতে একটি খামার যোগ করুন।'); return; }
     var h = '';
-    if(!d.weather) h += '<div style="background:#FFF8E1;border-radius:8px;padding:8px 12px;margin-bottom:8px;font-size:12.5px">'+T('Weather forecast is unavailable right now, so weather-based tasks are hidden.','এখন আবহাওয়া পূর্বাভাস পাওয়া যাচ্ছে না, তাই আবহাওয়াভিত্তিক কাজ দেখানো হচ্ছে না।')+'</div>';
+    if(stale) h += '<div class="tk-note">'+T('Offline - showing the tasks saved on this device.','অফলাইন - এই ডিভাইসে সংরক্ষিত কাজ দেখানো হচ্ছে।')+'</div>';
+    if(!d.weather) h += '<div class="tk-note">'+T('Weather forecast is unavailable right now, so weather-based tasks are hidden.','এখন আবহাওয়া পূর্বাভাস পাওয়া যাচ্ছে না, তাই আবহাওয়াভিত্তিক কাজ দেখানো হচ্ছে না।')+'</div>';
     if(!d.tasks.length){ box.innerHTML = h + T('Nothing urgent today. 🌱','আজ জরুরি কিছু নেই। 🌱'); return; }
     d.tasks.forEach(function(t){
       h += '<label class="tk'+(done[t.id]?' done':'')+'" data-id="'+esc(t.id)+'"><input type="checkbox"'+(done[t.id]?' checked':'')+'>'
@@ -198,12 +205,29 @@
         + '<small>'+esc(t.detail)+'</small>'+(t.link?'<a href="'+esc(t.link)+'">'+T('Open','খুলুন')+' →</a>':'')+'</span></label>';
     });
     box.innerHTML = h;
-    box.addEventListener('change', function(e){
-      var l = e.target.closest('.tk'); if(!l) return;
-      done[l.dataset.id] = e.target.checked ? 1 : 0; l.classList.toggle('done', e.target.checked);
-      try { localStorage.setItem(key, JSON.stringify(done)); } catch(x){}
+    box.classList.add('fade-in');
+  }
+  box.addEventListener('change', function(e){
+    var l = e.target.closest('.tk'); if(!l) return;
+    done[l.dataset.id] = e.target.checked ? 1 : 0; l.classList.toggle('done', e.target.checked);
+    try { localStorage.setItem(key, JSON.stringify(done)); } catch(x){}
+  });
+  function load(){
+    fetch('/api/today-tasks',{credentials:'same-origin',headers:{'X-GF-Fetch':'1'}}).then(function(r){
+      if(!r.ok) throw new Error('http '+r.status); return r.json();
+    }).then(function(d){
+      render(d,false);
+      try { localStorage.setItem(CK, JSON.stringify({day:key, d:d})); } catch(x){}
+    }).catch(function(){
+      var c = null;
+      try { c = JSON.parse(localStorage.getItem(CK) || 'null'); } catch(x){}
+      if(c && c.day === key && c.d){ render(c.d,true); return; }
+      box.removeAttribute('aria-busy');
+      box.innerHTML = T('Could not load tasks. Check your connection.','কাজ লোড করা যায়নি। ইন্টারনেট দেখুন।');
     });
-  }).catch(function(){ box.innerHTML = T('Could not load tasks. Check your connection.','কাজ লোড করা যায়নি। ইন্টারনেট দেখুন।'); });
+  }
+  load();
+  window.addEventListener('gf:net', function(e){ if(e.detail && e.detail.state === 'online' && box.querySelector('.tk-note, .skel')) load(); });
 
   // ---- push alerts (only shown when the server has VAPID keys and the browser supports it)
   var btn = document.getElementById('pushBtn');

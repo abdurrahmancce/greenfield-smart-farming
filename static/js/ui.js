@@ -63,3 +63,20 @@
     if (window.confirm(msg)) { var f = document.getElementById(formId); if (f) f.submit(); }
   };
 })();
+
+/* Broken profile photo (offline, deleted file): show the initial letter instead of cropped alt text. */
+(function () {
+  document.addEventListener('error', function (ev) {
+    var img = ev.target;
+    if (!img || img.tagName !== 'IMG') return;
+    var box = img.closest ? img.closest('.gf-avatar, .ud-photo') : null;
+    if (!box) return;
+    var name = (img.getAttribute('alt') || '?').trim();
+    var letter = document.createElement('span');
+    letter.textContent = (name.charAt(0) || '?').toUpperCase();
+    box.style.background = box.style.background || '#2E7D32';
+    box.style.color = '#fff';
+    box.textContent = '';
+    box.appendChild(letter);
+  }, true);
+})();

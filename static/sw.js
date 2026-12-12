@@ -1,4 +1,4 @@
-/* GreenField Service Worker v10
+/* GreenField Service Worker v11
  *
  * Served from /sw.js (site root) so it really controls every page.
  *  - Pages: network first, but if the server is slow (Render free tier waking up)
@@ -11,7 +11,7 @@
  *  - The app asks us to save the main pages in the background while online ('warm'), so they open offline
  *    even if the farmer never visited them.
  */
-const VERSION = 'v10';
+const VERSION = 'v11';
 const STATIC = 'gf-static-' + VERSION;
 const PAGES = 'gf-pages-' + VERSION;
 const SLOW_MS = 3500;               // after this, prefer the saved copy of a page (if it is under 12 h old)
@@ -27,6 +27,7 @@ const PRECACHE = [
   '/static/js/app.js',
   '/static/js/offline-sync.js',
   '/static/js/offline-warm.js',
+  '/static/js/net-status.js',
   '/static/js/ui.js',
   '/static/js/updates.js',
   '/static/vendor/fontawesome/css/all.min.css',
@@ -119,7 +120,9 @@ async function staleWhileRevalidate(req) {
     if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
     return res;
   }).catch(() => null);
-  return cached || (await refresh) || new Response('', { status: 504, statusText: 'Offline' });
+  // A versioned URL (?v=...) that was never cached: wait for the network (it is the NEW file); only when the
+  // network is gone fall back to an older copy of the same file, so the app still opens offline.
+  return cached || (await refresh) || (await cache.match(req, { ignoreSearch: true })) || new Response('', { status: 504, statusText: 'Offline' });
 }
 
 self.addEventListener('fetch', e => {

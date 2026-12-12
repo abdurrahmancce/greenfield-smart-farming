@@ -369,7 +369,7 @@
       <a class="nav-link" href="{{ url_for('index') }}">
         <i class="fas fa-home"></i>
         {{ 'হোম পেজ' if is_bn else 'Home Page' }}
-        <span style="font-size:10px;opacity:.35;margin-left:auto">Public</span>
+        <span style="font-size:10px;opacity:.8;margin-left:auto">Public</span>
       </a>
 
       <div class="nav-section" style="margin-top:6px">{{ 'ব্যবস্থাপনা' if is_bn else 'Management' }}</div>
@@ -447,6 +447,7 @@
 
   <!-- ═══ MAIN ════════════════════════════════════════════════ -->
   <div class="main-wrap">
+    <div class="net-banner" role="alert"><i class="fas fa-plug-circle-xmark" aria-hidden="true"></i> {{ 'ইন্টারনেট নেই — সংরক্ষিত পেজ দেখানো হচ্ছে, নোট ও হিসাব ফোনে জমা হবে' if is_bn else 'No internet — showing saved pages. Notes and records will sync when you are back online.' }}</div>
     <header class="topbar">
       <div class="topbar-title" style="min-width:0;flex:1;overflow:hidden">
         <h1>{% block page_title %}Dashboard{% endblock %}</h1>
@@ -454,6 +455,12 @@
       </div>
 
       <div class="topbar-right" style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+        <button type="button" class="net-pill" id="netPill" data-state="online" role="status" aria-live="polite"
+                data-online="{{ 'অনলাইন' if is_bn else 'Online' }}" data-offline="{{ 'অফলাইন' if is_bn else 'Offline' }}"
+                data-checking="{{ 'যাচাই হচ্ছে…' if is_bn else 'Checking…' }}" data-back="{{ 'আবার অনলাইনে' if is_bn else 'Back online' }}"
+                title="{{ 'ইন্টারনেট সংযোগ' if is_bn else 'Connection status' }}">
+          <span class="net-dot" aria-hidden="true"></span><span class="net-txt">{{ 'অনলাইন' if is_bn else 'Online' }}</span>
+        </button>
         <div class="topbar-chip"><i class="fas fa-calendar-day"></i><span id="liveDate"></span></div>
 
         {% if current_user %}
@@ -541,6 +548,7 @@
 <meta name="gf-lang" content="{{ lang|default('en') }}">
 <script src="{{ url_for('static',filename='js/offline-sync.js') }}" defer></script>
 <script src="{{ url_for('static',filename='js/offline-warm.js') }}" defer></script>
+<script src="{{ url_for('static',filename='js/net-status.js') }}" defer></script>
 <script src="{{ url_for('static',filename='js/updates.js') }}" defer></script>
 <script nonce="{{ csp_nonce }}">
 // ── Sidebar toggle ──
@@ -684,8 +692,6 @@ try { localStorage.setItem("gf_lang", "{{ 'bn' if is_bn else 'en' }}"); } catch 
         { label: BN ? 'রিফ্রেশ' : 'Refresh', fn: () => location.reload() });
     };
   }
-  window.addEventListener('offline', () => show(BN ? '📴 আপনি অফলাইনে আছেন' : '📴 You are offline'));
-  window.addEventListener('online', () => { show(BN ? '✅ আবার অনলাইনে' : '✅ Back online'); setTimeout(hide, 2500); });
   // Keep the free server warm while the app is open / brought back to the foreground.
   const warm = () => { if (navigator.onLine) fetch('/healthz', { cache: 'no-store' }).catch(() => {}); };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') warm(); });
