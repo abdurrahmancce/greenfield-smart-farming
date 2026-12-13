@@ -296,6 +296,28 @@
       </div>
     </div>
 
+    <!-- 3b. Sign-in activity -->
+    <div class="card">
+      <div class="card-header"><h2><i class="fas fa-shield-halved"></i> Sign-in activity</h2></div>
+      <div class="card-body">
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px">Your last sign-ins. If you do not recognise one, change your password. That signs out every other device.</p>
+        {% if sign_ins %}
+        <ul class="si-list">
+          {% for e in sign_ins %}
+          <li><i class="fas {{ 'fa-brands fa-google' if e.method == 'google' else 'fa-key' }}" aria-hidden="true"></i>
+            <span><b>{{ e.device }}</b><small>{{ e.created_at[:16] }} UTC{% if e.net %} · {{ e.net }}{% endif %}</small></span></li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p style="font-size:13px;color:var(--muted)">Nothing recorded yet. It starts with your next sign-in.</p>
+        {% endif %}
+        <form method="POST" data-confirm="Sign out of every other device?" style="margin-top:14px">
+          <input type="hidden" name="action" value="signout_all"/>
+          <button type="submit" class="btn btn-secondary"><i class="fas fa-right-from-bracket"></i> Sign out of all other devices</button>
+        </form>
+      </div>
+    </div>
+
     <!-- 4. Account Info -->
     <div class="card">
       <div class="card-header">

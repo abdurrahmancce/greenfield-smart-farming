@@ -166,6 +166,14 @@ _ENTRIES = [
        "A green Online / red Offline badge now sits at the top of every page. Dark mode no longer hides text (user menu, "
        "home page, badges, money tiles, notices). Pages load faster: files are cached for a year and compressed, the "
        "database connection is reused, and the task list shows a placeholder and works offline."),
+    _r("2026-12-13", "feature", "Weather warnings on the dashboard",
+       "A warning box now sits above today's tasks: heavy rain or storm, heat, and new cold-night and do-not-spray warnings, "
+       "and fertilizer is held back when heavy rain is coming. One box covers all farms in the same place. Cold nights are also sent as push alerts."),
+    _r("2026-12-13", "security", "Sign-in history and new-device alert",
+       "Your profile now lists your recent sign-ins (browser, system, partly hidden network). A sign-in from a device we have not seen "
+       "before sends you an e-mail, and one button signs you out of every other device. Sessions also expire after 30 days, and sign-in pages are never cached."),
+    _r("2026-12-13", "ui", "Newest updates first, Online badge on phones",
+       "The Updates page now opens with the latest update at the top, and the Online / Offline badge shows its text on phones too."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

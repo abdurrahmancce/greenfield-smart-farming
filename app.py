@@ -450,6 +450,15 @@ def init_db():
             cid     TEXT    NOT NULL,
             UNIQUE (user_id, cid)
         );
+        CREATE TABLE IF NOT EXISTS login_events (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            method     TEXT    NOT NULL,
+            device     TEXT    NOT NULL,
+            device_id  TEXT    NOT NULL,
+            net        TEXT    DEFAULT '',
+            created_at TEXT    DEFAULT (datetime('now'))
+        );
         CREATE TABLE IF NOT EXISTS push_log (
             id      INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL,
@@ -812,6 +821,69 @@ def weak_password_reason(password, email="", name=""):
     return None
 _DUMMY_HASH = generate_password_hash("gf-dummy-password-for-timing")
 
+# ── Sign-in history and "new device" e-mail ─────────────────────────
+SESSION_MAX_DAYS = 30            # even a busy session must sign in again after this long
+
+def device_label(ua):
+    """'Chrome on Android' from a User-Agent string. Coarse on purpose: it is shown to the user and
+    used to recognise a device, not to track anyone."""
+    ua = ua or ""
+    os_ = ("Android" if "Android" in ua else "iPhone/iPad" if ("iPhone" in ua or "iPad" in ua) else "Windows" if "Windows" in ua
+           else "Mac" if "Mac OS" in ua else "Linux" if "Linux" in ua else "Unknown system")
+    br = ("Edge" if ("Edg/" in ua or "EdgA/" in ua) else "Opera" if ("OPR/" in ua or "Opera" in ua) else "Firefox" if "Firefox/" in ua
+          else "Chrome" if ("Chrome/" in ua or "CriOS" in ua) else "Safari" if "Safari/" in ua else "Unknown browser")
+    return f"{br} on {os_}"
+
+def coarse_net(ip):
+    """Partly hidden network address (203.0.113.x / 2001:db8:1:2::) - enough to recognise, not to locate a person."""
+    ip = (ip or "").strip()
+    if ":" in ip:
+        return ":".join(ip.split(":")[:4]) + "::"
+    parts = ip.split(".")
+    return ".".join(parts[:3]) + ".x" if len(parts) == 4 else ""
+
+def record_sign_in(uid, method, name, email):
+    """Remember this sign-in; e-mail the owner when it comes from a device not seen before.
+    Never blocks or breaks signing in. The very first sign-in of an account is not 'new'."""
+    if session.get("demo"):
+        return
+    try:
+        label = device_label(request.headers.get("User-Agent", ""))
+        dev = hashlib.sha256((app.secret_key + "|dev|" + str(uid) + "|" + label).encode("utf-8")).hexdigest()[:20]
+        conn = get_db()
+        had_any = conn.execute("SELECT id FROM login_events WHERE user_id=? LIMIT 1", (uid,)).fetchone()
+        known = conn.execute("SELECT id FROM login_events WHERE user_id=? AND device_id=? LIMIT 1", (uid, dev)).fetchone()
+        conn.execute("INSERT INTO login_events (user_id,method,device,device_id,net,created_at) VALUES (?,?,?,?,?,?)",
+                     (uid, method, label, dev, coarse_net(client_ip()), _utcnow_str()))
+        conn.execute("DELETE FROM login_events WHERE user_id=? AND id NOT IN "
+                     "(SELECT id FROM login_events WHERE user_id=? ORDER BY id DESC LIMIT 30)", (uid, uid))
+        conn.commit(); conn.close()
+        if had_any and not known and email:
+            send_new_device_email(email, name, label, coarse_net(client_ip()))
+    except Exception:
+        _log.debug("sign-in record failed", exc_info=True)
+
+def send_new_device_email(to_email, name, label, net):
+    link = (APP_BASE_URL or "").rstrip("/") + "/profile"
+    text_body = f"""Hi {name},
+
+Your GreenField account was just signed in from a device we have not seen before:
+
+  Device: {label}
+  Network: {net or "unknown"}
+  Time: {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")} UTC
+
+If this was you, nothing to do. If it was not, change your password now (this signs out every other device):
+{link}
+
+— GreenField Smart Farming
+"""
+    html_body = _mail_page(name, "New sign-in to your account",
+                           f"Your account was just signed in from a new device: {label} ({net or 'unknown network'}). If this was you, nothing to do. "
+                           "If not, change your password now - it signs out every other device.",
+                           "Review my account", link, "GreenField never asks for your password by e-mail.")
+    return _deliver_mail(to_email, "New sign-in to your GreenField account", text_body, html_body, "NEW DEVICE", link)
+
 @app.before_request
 def check_session_version():
     """Password change/reset bumps users.sess_ver - every older login is signed out."""
@@ -831,6 +903,15 @@ def check_session_version():
         if request.path.startswith("/api/"):
             return jsonify({"error": "Please confirm your email address first."}), 401
         flash("Please confirm your email address first - we sent you a link.", "error")
+        return redirect(url_for("login"))
+    t0 = session.get("t0")
+    if t0 is None:
+        session["t0"] = int(time.time())              # older sessions start counting from now
+    elif time.time() - int(t0) > SESSION_MAX_DAYS * 86400 and not session.get("demo"):
+        session.clear()
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Session expired. Please log in again."}), 401
+        flash("For your safety, please sign in again.", "error")
         return redirect(url_for("login"))
     cur = int(row["sess_ver"] or 0)
     if "sv" not in session:
@@ -897,7 +978,7 @@ def delete_user_data(conn, uid):
     u = conn.execute("SELECT email FROM users WHERE id=?", (uid,)).fetchone()
     for t in ("expense_log", "irrigation_log", "crop_growth", "crop_notes", "disease_scans",
               "fertilizer_history", "push_log", "push_subs", "password_resets", "price_history", "offline_sync",
-              "sensor_readings", "sensor_devices", "forecast_inputs"):
+              "sensor_readings", "sensor_devices", "forecast_inputs", "login_events"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
         conn.execute("DELETE FROM activity_log WHERE detail LIKE ?", ("%" + u["email"] + "%",))
@@ -986,7 +1067,8 @@ def security_headers(resp):
         "frame-src " + ("https://challenges.cloudflare.com" if TURNSTILE_ON else "'none'"),
         "worker-src 'self'", "manifest-src 'self'", "media-src 'self' blob:",
         "base-uri 'self'", "object-src 'none'", "frame-ancestors 'self'", "form-action 'self'"]))
-    if request.path.startswith(("/account/", "/profile")) or "attachment" in resp.headers.get("Content-Disposition", ""):
+    resp.headers.setdefault("X-Permitted-Cross-Domain-Policies", "none")
+    if request.path.startswith(("/account/", "/profile", "/login", "/register", "/forgot", "/reset", "/verify", "/resend")) or "attachment" in resp.headers.get("Content-Disposition", ""):
         resp.headers["Cache-Control"] = "no-store"
     elif ("user_id" in session and not request.path.startswith(("/static/", "/avatar/"))
           and resp.mimetype in ("text/html", "application/json") and "Cache-Control" not in resp.headers):
@@ -1345,6 +1427,7 @@ def register():
                 session["user_id"]   = user["id"]
                 session["user_name"] = user["name"]
                 session["sv"]        = 0                  # brand-new account: session version 0
+                session["t0"]        = int(time.time())
                 conn.close()
                 session.permanent = True
                 flash(f"🌱 Welcome to GreenField, <strong>{_esc(name)}</strong>! Your account is ready.", "success")
@@ -1396,6 +1479,8 @@ def login():
             session["user_name"] = user["name"]
             try: session["sv"] = int(user["sess_ver"] or 0)
             except Exception: _log.debug("ignored error", exc_info=True)
+            session["t0"] = int(time.time())
+            record_sign_in(user["id"], "password", user["name"], user["email"])
             flash(f"👋 Welcome back, <strong>{_esc(user['name'])}</strong>!", "success")
             return redirect(safe_next(request.args.get("next")) or url_for("dashboard"))
         throttle_hit(k_ip); throttle_hit(k_em)
@@ -1580,7 +1665,9 @@ def google_callback():
         session["user_id"]   = uid
         session["user_name"] = uname
         session["user_email"]= email
+        session["t0"]        = int(time.time())
         session.permanent = True
+        record_sign_in(uid, "google", uname, email)
         flash(f"✅ Logged in with Google as {_esc(uname)}.", "success")
         return redirect(url_for("dashboard"))
     except Exception:
@@ -1770,6 +1857,16 @@ def profile():
             return redirect(url_for("profile"))
         conn   = get_db()
 
+        if action == "signout_all":
+            if is_demo():
+                flash("That option is switched off in the demo account.", "error")
+            else:
+                session["sv"] = bump_sessions(conn, uid)      # every other device is signed out, this one stays
+                conn.commit()
+                flash("✅ Every other device was signed out.", "success")
+            conn.close()
+            return redirect(url_for("profile"))
+
         if action == "update_info":
             name      = request.form.get("name","").strip()
             phone     = request.form.get("phone","").strip()
@@ -1896,7 +1993,14 @@ def profile():
         ).fetchall(),
     }
     conn.close()
-    return render_template("profile.html", user=full_user, stats=stats)
+    try:
+        cn = get_db()
+        sign_ins = [dict(r) for r in cn.execute(
+            "SELECT method, device, net, created_at FROM login_events WHERE user_id=? ORDER BY id DESC LIMIT 8", (uid,)).fetchall()]
+        cn.close()
+    except Exception:
+        sign_ins = []
+    return render_template("profile.html", user=full_user, stats=stats, sign_ins=sign_ins)
 
 # ══════════════════════════════════════════════════════════════════
 #  PAGE ROUTES  (all protected)
@@ -3322,6 +3426,7 @@ def tasks_for_user(uid, lang="en"):
 def api_today_tasks():
     tasks, has_weather, n_farms = tasks_for_user(session["user_id"], session.get("lang", "en"))
     return jsonify({"tasks": tasks, "weather": has_weather, "farms": n_farms,
+                    "alerts": farm_tasks.weather_alerts(tasks),
                     "date": datetime.now().strftime("%Y-%m-%d")})
 
 
@@ -3364,9 +3469,9 @@ VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
 VAPID_SUBJECT     = os.environ.get("VAPID_SUBJECT", "mailto:admin@example.com")
 CRON_TOKEN        = os.environ.get("CRON_TOKEN", "")
 PUSH_ENABLED      = bool(VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY)
-PUSH_KINDS        = {"rain_alert", "heat_alert", "fungal", "harvest_now", "harvest_soon", "irrigate", "skip_irrigation", "soil_dry"}
+PUSH_KINDS        = {"rain_alert", "heat_alert", "cold_alert", "fungal", "harvest_now", "harvest_soon", "irrigate", "skip_irrigation", "soil_dry"}
 # Alerts that would repeat every day are sent once per this many days (default: once a day).
-PUSH_REPEAT_DAYS  = {"harvest_soon": 3, "harvest_now": 2, "irrigate": 2, "skip_irrigation": 1, "soil_dry": 1}
+PUSH_REPEAT_DAYS  = {"harvest_soon": 3, "harvest_now": 2, "irrigate": 2, "skip_irrigation": 1, "soil_dry": 1, "cold_alert": 1}
 
 @app.route("/api/push/key")
 @login_required

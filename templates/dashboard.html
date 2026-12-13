@@ -198,8 +198,20 @@
     var h = '';
     if(stale) h += '<div class="tk-note">'+T('Offline - showing the tasks saved on this device.','অফলাইন - এই ডিভাইসে সংরক্ষিত কাজ দেখানো হচ্ছে।')+'</div>';
     if(!d.weather) h += '<div class="tk-note">'+T('Weather forecast is unavailable right now, so weather-based tasks are hidden.','এখন আবহাওয়া পূর্বাভাস পাওয়া যাচ্ছে না, তাই আবহাওয়াভিত্তিক কাজ দেখানো হচ্ছে না।')+'</div>';
-    if(!d.tasks.length){ box.innerHTML = h + T('Nothing urgent today. 🌱','আজ জরুরি কিছু নেই। 🌱'); return; }
-    d.tasks.forEach(function(t){
+    var al = d.alerts || [], wxk = {};
+    if(al.length){
+      h += '<div class="wx-alerts" role="region" aria-label="'+T('Weather warnings','আবহাওয়া সতর্কবার্তা')+'">';
+      al.forEach(function(a){
+        wxk[a.kind] = 1;
+        h += '<div class="wx-alert wx-'+esc(a.kind)+'"><span class="wx-ic">'+esc(a.icon)+'</span><div><b>'+esc(a.title)+'</b>'
+          + '<p>'+esc(a.detail)+'</p>'
+          + (a.farms && a.farms.length ? '<small>'+T('Farms: ','খামার: ')+esc(a.farms.join(', '))+'</small>' : '')+'</div></div>';
+      });
+      h += '<p class="wx-note">'+T('Based on a 24-hour forecast, not an official warning. For storms and floods follow the Bangladesh Meteorological Department and your local agriculture office.','২৪ ঘণ্টার পূর্বাভাসের ওপর ভিত্তি করে, সরকারি সতর্কবার্তা নয়। ঝড় ও বন্যার জন্য আবহাওয়া অধিদপ্তর ও স্থানীয় কৃষি অফিসের কথা মানুন।')+'</p></div>';
+    }
+    var rest = d.tasks.filter(function(t){ return !wxk[t.kind]; });
+    if(!rest.length){ box.innerHTML = h + (al.length ? '' : T('Nothing urgent today. 🌱','আজ জরুরি কিছু নেই। 🌱')); return; }
+    rest.forEach(function(t){
       h += '<label class="tk'+(done[t.id]?' done':'')+'" data-id="'+esc(t.id)+'"><input type="checkbox"'+(done[t.id]?' checked':'')+'>'
         + '<span class="ic">'+esc(t.icon)+'</span><span><b class="pr'+t.priority+'">'+esc(t.title)+' · '+esc(t.farm)+'</b>'
         + '<small>'+esc(t.detail)+'</small>'+(t.link?'<a href="'+esc(t.link)+'">'+T('Open','খুলুন')+' →</a>':'')+'</span></label>';

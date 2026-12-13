@@ -25,12 +25,12 @@
           <i class="upd-dot" data-tag="{{ key }}" aria-hidden="true"></i>{{ label }} <span>{{ tag_counts[key] }}</span></button>
         {% endfor %}
       </div>
-      <button type="button" class="upd-order" id="updOrder" aria-pressed="false">
-        <i class="fas fa-arrow-down-short-wide" aria-hidden="true"></i> <span id="updOrderLabel">Oldest first</span></button>
+      <button type="button" class="upd-order" id="updOrder" aria-pressed="true">
+        <i class="fas fa-arrow-down-short-wide" aria-hidden="true"></i> <span id="updOrderLabel">Newest first</span></button>
     </div>
-    <p class="upd-note" id="updNote" aria-live="polite">{{ releases|length }} updates, oldest first.</p>
+    <p class="upd-note" id="updNote" aria-live="polite">{{ releases|length }} updates, newest first.</p>
 
-    <ol class="upd-list" id="updList">
+    <ol class="upd-list rev" id="updList">
       {% for r in releases %}
       <li class="upd-item" data-tag="{{ r.tag }}" id="{{ r.version }}">
         <span class="upd-num" aria-label="Update {{ loop.index }}">{{ loop.index }}</span>

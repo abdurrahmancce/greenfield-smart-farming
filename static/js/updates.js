@@ -72,7 +72,7 @@
   var chips = Array.prototype.slice.call(root.querySelectorAll('.upd-chip'));
   var order = document.getElementById('updOrder');
   var orderLabel = document.getElementById('updOrderLabel');
-  var filter = 'all', newestFirst = false;
+  var filter = 'all', newestFirst = true;
 
   function refresh() {
     var shown = 0;

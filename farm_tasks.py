@@ -36,6 +36,15 @@ _TXT = {
  "heat_alert":   ("Heat stress risk", "তাপের চাপের ঝুঁকি",
                   "Up to {temp}°C expected. Irrigate in the early morning or evening, not at midday, and mulch if you can.",
                   "{temp}°C পর্যন্ত তাপমাত্রার সম্ভাবনা। দুপুরে নয়, ভোরে বা সন্ধ্যায় সেচ দিন; সম্ভব হলে মালচিং করুন।"),
+ "cold_alert":   ("Cold night expected", "ঠান্ডা রাতের সম্ভাবনা",
+                  "The night may fall to about {tmin}°C. Cover young seedlings overnight, and keep a little standing water in rice seedbeds.",
+                  "রাতে তাপমাত্রা প্রায় {tmin}°C-এ নামতে পারে। কচি চারা রাতে ঢেকে রাখুন, ধানের বীজতলায় অল্প পানি জমিয়ে রাখুন।"),
+ "spray_wait":   ("Do not spray today", "আজ স্প্রে করবেন না",
+                  "{why} Spray or apply foliar fertilizer on a calm, dry day, so it does not drift or wash off.",
+                  "{why} স্প্রে বা পাতায় সার দিন শান্ত, শুকনো দিনে, যাতে বাতাসে উড়ে না যায় বা ধুয়ে না যায়।"),
+ "topdress_wait": ("Hold the top-dressing — rain coming", "উপরি সার এখন দেবেন না — বৃষ্টি আসছে",
+                  "About {rain} mm of rain is forecast in the next 24 h and could wash fertilizer away. Apply it after the rain stops, when the soil is not waterlogged.",
+                  "আগামী ২৪ ঘণ্টায় প্রায় {rain} মিমি বৃষ্টির সম্ভাবনা, সার ধুয়ে যেতে পারে। বৃষ্টি থামলে, মাটিতে পানি জমে না থাকলে সার দিন।"),
  "irrigate":     ("Irrigate today", "আজ সেচ দিন",
                   "Last irrigation was {days} days ago ({crop} usually needs water every ~{every} days){rainnote}.",
                   "শেষ সেচ {days} দিন আগে ({crop} সাধারণত ~{every} দিন পরপর পানি চায়){rainnote}।"),
@@ -80,9 +89,9 @@ _TXT = {
 _LINKS = {"soil_dry": "/sensors", "soil_wet": "/sensors", "crop_mismatch": "/farms", "irrigate": "/irrigation", "irrigate_never": "/irrigation", "topdress": "/fertilizer", "fungal": "/disease",
           "followup": "/disease", "harvest_soon": "/growth", "harvest_now": "/growth", "rice_water": "/irrigation",
           "skip_irrigation": "/irrigation"}
-_ICON = {"crop_mismatch": "❓", "rain_alert": "⛈️", "heat_alert": "🌡️", "irrigate": "💧", "irrigate_never": "💧", "skip_irrigation": "🌧️",
+_ICON = {"crop_mismatch": "❓", "rain_alert": "⛈️", "heat_alert": "🌡️", "cold_alert": "🥶", "spray_wait": "🚫", "topdress_wait": "🌧️", "irrigate": "💧", "irrigate_never": "💧", "skip_irrigation": "🌧️",
          "rice_water": "🌾", "topdress": "🧪", "fungal": "🍄", "harvest_soon": "🧺", "harvest_now": "🌾", "followup": "🔎", "soil_dry": "🏜️", "soil_wet": "🌊"}
-_PRI = {"rain_alert": 0, "heat_alert": 0, "irrigate": 0, "fungal": 0, "harvest_now": 0, "topdress": 1, "harvest_soon": 1,
+_PRI = {"rain_alert": 0, "heat_alert": 0, "cold_alert": 0, "spray_wait": 1, "topdress_wait": 1, "irrigate": 0, "fungal": 0, "harvest_now": 0, "topdress": 1, "harvest_soon": 1,
         "followup": 1, "crop_mismatch": 2, "irrigate_never": 2, "skip_irrigation": 2, "rice_water": 2, "soil_dry": 0, "soil_wet": 1}
 
 
@@ -95,6 +104,40 @@ def crop_key(name):
         if k in n:
             return k
     return ""
+
+
+COLD_NIGHT_C = 10                                   # night minimum at or below this hurts young seedlings
+COLD_OK = {"wheat", "mustard", "potato"}            # winter crops that like the cold
+SPRAY_WIND_KMH = 25                                 # stronger wind makes spray drift
+SPRAY_RAIN_MM = 2                                   # rain this soon washes spray off
+TOPDRESS_RAIN_MM = 10                               # heavy rain can wash top-dressed fertilizer away
+WEATHER_KINDS = ("rain_alert", "heat_alert", "cold_alert")
+
+
+def spray_block_reason(wx, bn=False):
+    """A plain sentence when today's forecast makes spraying a bad idea, else None."""
+    if not wx:
+        return None
+    if wx.get("rain_mm", 0) >= SPRAY_RAIN_MM or wx.get("pop", 0) >= 0.6:
+        return "বৃষ্টির সম্ভাবনা আছে।" if bn else "Rain is likely in the next 24 h."
+    if wx.get("wind_kmh", 0) >= SPRAY_WIND_KMH:
+        return "ঘণ্টায় %d কিমি পর্যন্ত বাতাস আছে।" % wx["wind_kmh"] if bn else "Wind up to %d km/h is forecast." % wx["wind_kmh"]
+    return None
+
+
+def weather_alerts(tasks):
+    """One banner entry per kind of weather warning (several farms can share it): [{kind, icon, title, detail, farms}]."""
+    seen, out = {}, []
+    for t in tasks:
+        if t["kind"] in WEATHER_KINDS or t["kind"] == "spray_wait":
+            e = seen.get(t["kind"])
+            if e is None:
+                e = {"kind": t["kind"], "icon": t["icon"], "title": t["title"], "detail": t["detail"], "farms": []}
+                seen[t["kind"]] = e; out.append(e)
+            if t["farm"] and t["farm"] not in e["farms"]:
+                e["farms"].append(t["farm"])
+    order = {"rain_alert": 0, "heat_alert": 1, "cold_alert": 2, "spray_wait": 3}
+    return sorted(out, key=lambda e: order.get(e["kind"], 9))
 
 
 def _d(s):
@@ -184,6 +227,11 @@ def build_tasks(farm, growth=None, last_irrigation=None, scan=None, wx=None, tod
         add("rain_alert", rain=rain, wind=wx["wind_kmh"])
     if wx and wx["temp_max"] >= 36:
         add("heat_alert", temp=wx["temp_max"])
+    if wx and wx.get("temp_min") is not None and wx["temp_min"] <= COLD_NIGHT_C and ck not in COLD_OK:
+        add("cold_alert", tmin=wx["temp_min"])
+    why = spray_block_reason(wx, bn) if (wx and ck) else None
+    if why:
+        add("spray_wait", why=why)
     # soil sensor (only a fresh reading is trusted)
     soil_ok = False
     if soil and soil.get("moisture") is not None and soil.get("age_hours", 99) <= SOIL_FRESH_HOURS:
@@ -218,7 +266,10 @@ def build_tasks(farm, growth=None, last_irrigation=None, scan=None, wx=None, tod
     if dap is not None and ck in TOPDRESS_DAP:
         for d0 in TOPDRESS_DAP[ck]:
             if d0 - 1 <= dap <= d0 + 4:
-                add("topdress", dap=dap, crop=crop_label)
+                if wx and rain >= TOPDRESS_RAIN_MM:
+                    add("topdress_wait", rain=rain)
+                else:
+                    add("topdress", dap=dap, crop=crop_label)
                 break
     # fungal risk from weather
     if wx and (wx["humidity"] >= 85 or rain >= 3) and 15 <= wx["temp_max"] <= 32 and ck in DISEASE_NAME:

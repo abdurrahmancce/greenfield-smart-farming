@@ -103,4 +103,4 @@ def test_avatar_fallback_and_dark_css_present():
 
 def test_changelog_has_u50_and_still_valid():
     import changelog as C
-    assert C.RELEASES[-1]["tag"] == "ui" and "Online indicator" in C.RELEASES[-1]["title"]
+    assert any(r["tag"] == "ui" and "Online indicator" in r["title"] for r in C.RELEASES)
