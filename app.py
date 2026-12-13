@@ -4,6 +4,7 @@ Flask 3 | SQLite (local) / PostgreSQL (production) | Auth | Google OAuth | Profi
 """
 import os
 import logging
+import ipaddress
 import re
 import requests, sqlite3, json, hashlib, hmac, secrets, base64, string
 from datetime import datetime, timedelta, timezone
@@ -647,18 +648,29 @@ from urllib.parse import urlparse
 _throttle_lock = threading.Lock()
 _throttle_hits = {}          # key -> [timestamps]
 
+# Cloudflare's published edge ranges (https://www.cloudflare.com/ips). Render's traffic arrives through Cloudflare,
+# which appends the visitor's address to X-Forwarded-For - after it, the entries are Cloudflare's own and Render's.
+_PROXY_NETS = [ipaddress.ip_network(n) for n in (
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18",
+    "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+    "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+    "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32")]
+
+def _is_proxy_addr(ip):
+    return ip.is_private or any(ip in n for n in _PROXY_NETS)
+
 def client_ip():
-    """Render's proxy appends the real client address as the LAST X-Forwarded-For entry."""
-    import ipaddress
+    """The visitor's address behind Render + Cloudflare.
+    Walk X-Forwarded-For from the RIGHT, skipping our own hosting network and Cloudflare's edge servers; the first
+    other address was added by Cloudflare itself, so it is the real visitor. Anything a visitor forges sits further
+    LEFT and is never reached. (Taking the last entry blindly made everybody look like one internal address,
+    which also shared one rate-limit bucket between all visitors.)"""
     xff = request.headers.get("X-Forwarded-For", "")
     if xff:
-        # Walk from the right and skip addresses of our own hosting network (10.x, 172.16-31.x, 192.168.x, ...):
-        # the first public address is the visitor. (Taking the last entry blindly made every visitor look like
-        # one internal address, which also shared one rate-limit bucket between everybody.)
         parts = [x.strip() for x in xff.split(",") if x.strip()]
         for cand in reversed(parts):
             try:
-                if not ipaddress.ip_address(cand).is_private:
+                if not _is_proxy_addr(ipaddress.ip_address(cand)):
                     return cand[:64]
             except ValueError:
                 continue

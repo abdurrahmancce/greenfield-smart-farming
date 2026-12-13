@@ -111,3 +111,12 @@ def test_client_ip_skips_internal_hosting_addresses(client):
         assert A.client_ip() == "10.2.2.2"                                    # nothing public: fall back, never crash
     with A.app.test_request_context("/", headers={"X-Forwarded-For": "spoof, 9.9.9.9"}):
         assert A.client_ip() == "9.9.9.9"
+
+
+def test_client_ip_skips_cloudflare_and_cannot_be_forged(client):
+    with A.app.test_request_context("/", headers={"X-Forwarded-For": "8.8.8.8, 172.71.124.40, 10.26.214.7"}):
+        assert A.client_ip() == "8.8.8.8"                                      # visitor, then Cloudflare edge, then Render
+    with A.app.test_request_context("/", headers={"X-Forwarded-For": "6.6.6.6, 8.8.8.8, 104.18.3.9, 10.0.0.2"}):
+        assert A.client_ip() == "8.8.8.8"                                      # a forged leftmost entry is ignored
+    with A.app.test_request_context("/", headers={"X-Forwarded-For": "2606:4700::1, 10.0.0.2"}):
+        assert A.client_ip() == "10.0.0.2"                                     # only proxies in the chain: fall back to the last entry, no crash
