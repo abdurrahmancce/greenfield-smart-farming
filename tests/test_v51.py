@@ -120,3 +120,8 @@ def test_client_ip_skips_cloudflare_and_cannot_be_forged(client):
         assert A.client_ip() == "8.8.8.8"                                      # a forged leftmost entry is ignored
     with A.app.test_request_context("/", headers={"X-Forwarded-For": "2606:4700::1, 10.0.0.2"}):
         assert A.client_ip() == "10.0.0.2"                                     # only proxies in the chain: fall back to the last entry, no crash
+
+
+def test_danger_zone_dark_override_present():
+    css = _read("static/css/style.css")
+    assert '[data-theme="dark"] [style*="#FFF5F5" i]' in css and '[data-theme="dark"] .btn-danger' in css

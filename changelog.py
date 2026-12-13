@@ -175,6 +175,8 @@ _ENTRIES = [
     _r("2026-12-13", "fix", "Visitors no longer share one network address",
        "On the live server every visitor was seen as the hosting network's own address (internal 10.x, then Cloudflare's), so sign-in history "
        "showed the wrong network and all visitors shared one limit for failed sign-ins. The real visitor address is now used."),
+    _r("2026-12-13", "ui", "Danger Zone readable in dark mode",
+       "The delete-account card on your profile no longer shows a bright header with faint pink text in dark mode, and the delete button now matches the dark theme."),
     _r("2026-12-13", "ui", "Newest updates first, Online badge on phones",
        "The Updates page now opens with the latest update at the top, and the Online / Offline badge shows its text on phones too."),
 ]
