@@ -100,3 +100,14 @@ def test_updates_page_newest_first_by_default(client):
     assert "newestFirst = true" in _read("static/js/updates.js")
     css = _read("static/css/style.css")
     assert ".net-pill .net-txt{display:none}" not in css and ".wx-alert" in css and ".si-list" in css
+
+
+def test_client_ip_skips_internal_hosting_addresses(client):
+    with A.app.test_request_context("/", headers={"X-Forwarded-For": "8.8.8.8, 10.26.214.7"}):
+        assert A.client_ip() == "8.8.8.8"
+    with A.app.test_request_context("/", headers={"X-Forwarded-For": "1.1.1.1"}):
+        assert A.client_ip() == "1.1.1.1"
+    with A.app.test_request_context("/", headers={"X-Forwarded-For": "10.1.1.1, 10.2.2.2"}):
+        assert A.client_ip() == "10.2.2.2"                                    # nothing public: fall back, never crash
+    with A.app.test_request_context("/", headers={"X-Forwarded-For": "spoof, 9.9.9.9"}):
+        assert A.client_ip() == "9.9.9.9"

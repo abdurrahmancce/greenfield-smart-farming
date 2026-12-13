@@ -649,9 +649,21 @@ _throttle_hits = {}          # key -> [timestamps]
 
 def client_ip():
     """Render's proxy appends the real client address as the LAST X-Forwarded-For entry."""
+    import ipaddress
     xff = request.headers.get("X-Forwarded-For", "")
     if xff:
-        return xff.split(",")[-1].strip()[:64]
+        # Walk from the right and skip addresses of our own hosting network (10.x, 172.16-31.x, 192.168.x, ...):
+        # the first public address is the visitor. (Taking the last entry blindly made every visitor look like
+        # one internal address, which also shared one rate-limit bucket between everybody.)
+        parts = [x.strip() for x in xff.split(",") if x.strip()]
+        for cand in reversed(parts):
+            try:
+                if not ipaddress.ip_address(cand).is_private:
+                    return cand[:64]
+            except ValueError:
+                continue
+        if parts:
+            return parts[-1][:64]
     return (request.remote_addr or "?")[:64]
 
 def throttle_blocked(key, limit, window):

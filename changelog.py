@@ -172,6 +172,9 @@ _ENTRIES = [
     _r("2026-12-13", "security", "Sign-in history and new-device alert",
        "Your profile now lists your recent sign-ins (browser, system, partly hidden network). A sign-in from a device we have not seen "
        "before sends you an e-mail, and one button signs you out of every other device. Sessions also expire after 30 days, and sign-in pages are never cached."),
+    _r("2026-12-13", "fix", "Visitors no longer share one network address",
+       "On the live server every visitor was seen as the hosting network's internal address, so sign-in history showed 10.x and all visitors "
+       "shared one limit for failed sign-ins and sign-ups. The real visitor address is now used."),
     _r("2026-12-13", "ui", "Newest updates first, Online badge on phones",
        "The Updates page now opens with the latest update at the top, and the Online / Offline badge shows its text on phones too."),
 ]
