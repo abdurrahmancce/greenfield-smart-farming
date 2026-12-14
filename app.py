@@ -17,6 +17,7 @@ from flask import (Flask, render_template, request, redirect,
 import i18n
 import vision
 import farm_tasks
+import realdata
 import changelog
 import time
 from itsdangerous import URLSafeTimedSerializer
@@ -1249,6 +1250,7 @@ def avatar(uid):
 # ══════════════════════════════════════════════════════════════════
 #  DOMAIN HELPERS
 # ══════════════════════════════════════════════════════════════════
+N_TOOLS = 16   # Dashboard, Farms, Notes, Growth, Irrigation, Expenses, Sensors, Market, Calendar, Forecast, Planner, Report, Weather, Analytics, Fertilizer, Disease
 CROP_ICONS = {"rice":"seedling","wheat":"wheat-awn","maize":"leaf",
               "tomato":"apple-alt","potato":"circle","jute":"spa",
               "mustard":"sun","other":"leaf"}
@@ -1258,7 +1260,6 @@ app.jinja_env.globals["crop_icon"] = crop_icon
 CROP_WATER    = {"rice":"35–40 mm/wk","wheat":"20–25 mm/wk","maize":"25–30 mm/wk",
                  "tomato":"30–35 mm/wk","potato":"28–32 mm/wk",
                  "jute":"15–20 mm/wk","mustard":"18–22 mm/wk"}
-CROP_INTERVAL = {"rice":3,"wheat":5,"maize":4,"tomato":3,"potato":4,"jute":6,"mustard":5}
 
 CROP_NPK = {
     "rice":{"N":60,"P":30,"K":20},    "wheat":{"N":80,"P":40,"K":30},
@@ -1308,6 +1309,10 @@ def get_weather(city="Chittagong"):
         _wx_cache.clear()
     _wx_cache[k] = (time.time(), data)
     return dict(data)
+
+def _local_hm(ts, tz_offset):
+    """HH:MM at the city's own clock (OpenWeather gives UTC timestamps plus the city's offset in seconds)."""
+    return datetime.fromtimestamp(ts, timezone(timedelta(seconds=int(tz_offset or 0)))).strftime("%H:%M")
 
 def _get_weather_uncached(city="Chittagong"):
     import urllib.request, urllib.parse
@@ -1366,9 +1371,9 @@ def _get_weather_uncached(city="Chittagong"):
                     "icon":_owm_icon(raw["weather"][0]["icon"]),
                     "visibility":round(raw.get("visibility",10000)/1000,1),
                     "pressure":raw["main"]["pressure"],"uv_index":uv_index,"clouds":raw.get("clouds",{}).get("all",0),
-                    "sunrise":datetime.fromtimestamp(raw["sys"]["sunrise"]).strftime("%H:%M"),
-                    "sunset":datetime.fromtimestamp(raw["sys"]["sunset"]).strftime("%H:%M"),
-                    "forecast":forecast,"source":"live","fetched_at":datetime.now().strftime("%H:%M:%S")}
+                    "sunrise":_local_hm(raw["sys"]["sunrise"], raw.get("timezone")),
+                    "sunset":_local_hm(raw["sys"]["sunset"], raw.get("timezone")),
+                    "forecast":forecast,"source":"live","fetched_at":realdata.bd_now().strftime("%H:%M:%S")}
             data["tip"] = _owm_tip(data)
             return data
         except Exception as e:
@@ -1387,8 +1392,8 @@ def _mock_weather(city="Chittagong"):
             "humidity":62+seed%20,"wind_speed":10+seed%14,"condition":cond,
             "description":"Good conditions for farming today.","icon":imap[cond],
             "visibility":8+seed%5,"pressure":1010+seed%8,"uv_index":4+seed%5,"clouds":seed*3,
-            "sunrise":"06:12","sunset":"18:34","forecast":forecast,
-            "source":"mock","fetched_at":datetime.now().strftime("%H:%M:%S")}
+            "sunrise":"—","sunset":"—","forecast":forecast,
+            "source":"mock","fetched_at":realdata.bd_now().strftime("%H:%M:%S")}
     data["tip"] = _owm_tip(data)
     return data
 
@@ -2032,7 +2037,8 @@ def profile():
 @app.route("/")
 def index():
     """Public landing page — always visible, logged-in users see extra CTA."""
-    return render_template("index.html")
+    import forecast as _fc
+    return render_template("index.html", n_tools=N_TOOLS, n_crops=len(_fc.YIELD_KG_PER_ACRE))
 
 @app.route("/dashboard")
 @login_required
@@ -2065,9 +2071,24 @@ def farms():
     conn = get_db()
     rows = conn.execute(
         "SELECT * FROM farms WHERE user_id=? ORDER BY created_at DESC",(uid,)).fetchall()
+    last_irr = {r["farm_id"]: r["d"] for r in conn.execute(
+        "SELECT farm_id, MAX(date) AS d FROM irrigation_log WHERE user_id=? GROUP BY farm_id", (uid,)).fetchall()}
+    sensors = {}
+    for r in conn.execute(
+            "SELECT s.farm_id, s.moisture, s.created_at FROM sensor_readings s "
+            "JOIN (SELECT farm_id, MAX(id) AS mid FROM sensor_readings WHERE user_id=? GROUP BY farm_id) m ON s.id=m.mid",
+            (uid,)).fetchall():
+        sensors[r["farm_id"]] = realdata.sensor_state(r["moisture"], r["created_at"])
     conn.close()
-    return render_template("farms.html", farms=rows,
-        crop_water=CROP_WATER, crop_interval=CROP_INTERVAL)
+    today = realdata.bd_today()
+    monitor = []
+    for f in rows:
+        monitor.append({"f": f,
+                        "growth": realdata.growth_progress(f["crop_type"], f["planting_date"], today),
+                        "irr": realdata.irrigation_status(f["crop_type"], last_irr.get(f["id"]), today),
+                        "sensor": sensors.get(f["id"]),
+                        "water": CROP_WATER.get(farm_tasks.crop_key(f["crop_type"]))})
+    return render_template("farms.html", farms=rows, monitor=monitor)
 
 # ── Farm CRUD ─────────────────────────────────────────────────────
 @app.route("/farms/add", methods=["POST"])
@@ -2360,8 +2381,13 @@ def analytics():
     labels=[f["farm_name"] for f in farms_data]
     areas =[f["area"]      for f in farms_data]
     crops =[f["crop_type"] for f in farms_data]
+    totals = realdata.crop_totals(farms_data)
+    est_yield = [realdata.typical_yield_tonnes(c, a) for c, a in zip(crops, areas)]
+    water_week = [realdata.weekly_water_litres(c, a) for c, a in zip(crops, areas)]
     return render_template("analytics.html",
         labels=labels, areas=areas, crops=crops,
+        crop_labels=[t[0] for t in totals], crop_areas=[t[1] for t in totals],
+        est_yield=est_yield, water_week=water_week, fert_npk=CROP_NPK,
         months=month_labels,
         water=water_real,
         expense_monthly=expense_real,
@@ -2749,7 +2775,8 @@ def delete_expense(eid):
 #  MARKET PRICE TRACKER  (real scrape → cache → fallback)
 # ══════════════════════════════════════════════════════════════════
 
-# Fallback / baseline prices (DAM-verified as of Nov 2026, Dhaka wholesale)
+# Reference prices built into the app (Nov 2026 baseline). They are NOT from a live feed and have NOT been checked
+# against a published price list, so the page shows them as "reference, unverified" and never as today's market price.
 _MARKET_FALLBACK = {
     "Rice (Boro)":    {"price": 32,  "unit": "kg", "trend": "up",    "tip": "Good time to sell — Boro prices rising after harvest season."},
     "Rice (Aman)":    {"price": 28,  "unit": "kg", "trend": "stable","tip": "Prices stable. Store 2–3 weeks for better return."},
@@ -2920,15 +2947,37 @@ def market_record():
     flash(f"Saved: {crop} ৳{price:g} today.", "success")
     return redirect(url_for("market_page"))
 
+def _community_prices(days=14, min_farmers=3):
+    """Median of the prices app users recorded for each crop in the last `days` days.
+    Shown only when at least `min_farmers` different users reported it, so no single person's price is exposed."""
+    since = (realdata.bd_today() - timedelta(days=days)).isoformat()
+    out = {}
+    try:
+        conn = get_db()
+        rows = conn.execute("SELECT crop, price, user_id FROM price_history WHERE source='manual' AND day>=?", (since,)).fetchall()
+        conn.close()
+    except Exception:
+        _log.debug("ignored error", exc_info=True)
+        return out
+    by = {}
+    for r in rows:
+        by.setdefault(r["crop"], []).append((r["user_id"], float(r["price"])))
+    for crop, lst in by.items():
+        users = {u for u, _ in lst}
+        if len(users) >= min_farmers:
+            out[crop] = {"median": realdata.median([p for _, p in lst]), "farmers": len(users), "days": days}
+    return out
+
 @app.route("/market")
 @login_required
 def market_page():
     prices, source, fetched_at = get_market_prices()
     _record_prices(prices, source)
-    updated_str = fetched_at.strftime("%d %b %Y, %I:%M %p") if fetched_at else datetime.now().strftime("%d %b %Y")
+    # "updated" is only meaningful for a live feed; the built-in reference table has no update time to show
+    updated_str = (fetched_at.astimezone(realdata.BD_TZ) if fetched_at.tzinfo else fetched_at).strftime("%d %b %Y, %I:%M %p") if (source == "live" and fetched_at) else ""
     return render_template("market.html", prices=prices,
                            view=market_view(prices, source, session.get("lang", "en"), session["user_id"]),
-                           updated=updated_str,
+                           updated=updated_str, community=_community_prices(),
                            price_source=source)
 
 
@@ -2949,7 +2998,7 @@ CROP_CALENDAR = {
     "Brinjal":        {"sow":["Aug","Sep"],          "harvest":["Nov","Dec","Jan"],"region":"All Bangladesh", "days":80,  "emoji":"🍆"},
     "Chilli":         {"sow":["Sep","Oct"],          "harvest":["Jan","Feb","Mar"],"region":"South Bangladesh","days":120, "emoji":"🌶️"},
     "Garlic":         {"sow":["Oct","Nov"],          "harvest":["Feb","Mar"],      "region":"North Bangladesh","days":100, "emoji":"🧄"},
-    "Ginger":         {"sow":["Mar","Apr"],          "harvest":["Nov","Dec"],      "region":"Hilly regions",   "days":240, "emoji":"🫚"},
+    "Ginger":         {"sow":["Mar","Apr"],          "harvest":["Nov","Dec"],      "region":"Hilly regions",   "days":240, "emoji":"🌱"},
     "Lentil":         {"sow":["Oct","Nov"],          "harvest":["Feb","Mar"],      "region":"North Bangladesh","days":100, "emoji":"🫘"},
 }
 

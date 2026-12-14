@@ -179,6 +179,15 @@ _ENTRIES = [
        "The delete-account card on your profile no longer shows a bright header with faint pink text in dark mode, and the delete button now matches the dark theme."),
     _r("2026-12-13", "ui", "Newest updates first, Online badge on phones",
        "The Updates page now opens with the latest update at the top, and the Online / Offline badge shows its text on phones too."),
+    _r("2026-12-14", "fix", "Crop Monitor and irrigation use your own records",
+       "The Crop Monitor showed fixed percentages picked by row number. It now works growth out from the planting date and shows your last irrigation and the soil-sensor "
+       "reading. Irrigation reminders count from your irrigation log, and the growth form fills in the crop's usual days."),
+    _r("2026-12-14", "fix", "Analytics and weather figures corrected",
+       "Analytics used 2.5 t and 45 L for every farm. Yield now uses the BBS national average per crop and water uses mm per week times 4,046.86 L per acre-mm. "
+       "Sunrise and sunset were shown in UTC and now use the city's clock, and times use Bangladesh time. Dashboard shows no temperature when live weather is unavailable."),
+    _r("2026-12-14", "data", "Honest market page and one fertilizer table",
+       "The Market page no longer says it was updated just now. Built-in prices are labelled reference and unverified, with a link to DAM, and a user-reported price shows once "
+       "3 people recorded one. The two fertilizer calculators now share one table (they differed by 2x). Landing-page claims were corrected."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

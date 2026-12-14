@@ -79,50 +79,56 @@
   {% endif %}
 </div>
 
-<!-- Crop Monitor -->
-{% if farms %}
+<!-- Crop Monitor: every figure comes from the farm's own records (planting date, irrigation log, soil sensor) -->
+{% if monitor %}
 <div class="card mt-20">
   <div class="card-header">
     <h2><i class="fas fa-seedling"></i> Crop Monitor</h2>
-    <span class="badge badge-teal">Live Status</span>
+    <span class="badge badge-teal">From your records</span>
   </div>
   <div class="card-body">
     <div class="crop-grid">
-      {% for f in farms %}
-      {% set gi = loop.index0 %}
-      {% set growth  = [42,68,81,55,90,35,74,60][gi % 8] %}
-      {% set water   = [58,72,47,84,63,79,51,66][gi % 8] %}
-      {% set soil    = [55,80,40,70,65,50,77,45][gi % 8] %}
-      {% set health  = ['Good','Good','Excellent','Fair','Good','Good','Fair','Excellent'][gi % 8] %}
-      {% set hclass  = {'Good':'badge-green','Fair':'badge-amber','Excellent':'badge-teal'} %}
+      {% for m in monitor %}
+      {% set f = m.f %}{% set g = m.growth %}{% set ir = m.irr %}{% set sn = m.sensor %}
       <div class="crop-card">
         <div class="crop-card-top">
           <div>
             <div class="crop-name">{{ f.farm_name }}</div>
             <div class="crop-sub"><i class="fas fa-map-marker-alt"></i> {{ f.location }}</div>
           </div>
-          <span class="badge {{ hclass[health] }}">{{ health }}</span>
+          <span class="badge badge-gray">{{ f.status }}</span>
         </div>
         <div class="crop-metric">
           <div class="crop-metric-row">
             <span class="label"><i class="fas fa-seedling"></i> Growth</span>
-            <span class="val">{{ growth }}%</span>
+            <span class="val">
+              {% if not g %}—
+              {% elif g.state == 'future' %}Starts in {{ -g.day }} days
+              {% elif g.pct is none %}Day {{ g.day }}
+              {% else %}Day {{ g.day }} of ~{{ g.expected }}{% endif %}
+            </span>
           </div>
-          <div class="prog-wrap"><div class="prog prog-green" data-w="{{ growth }}%"></div></div>
-        </div>
-        <div class="crop-metric">
-          <div class="crop-metric-row">
-            <span class="label"><i class="fas fa-tint"></i> Water Level</span>
-            <span class="val">{{ water }}%</span>
-          </div>
-          <div class="prog-wrap"><div class="prog prog-blue" data-w="{{ water }}%"></div></div>
+          {% if g and g.pct is not none %}<div class="prog-wrap"><div class="prog prog-green" data-w="{{ g.pct }}%"></div></div>{% endif %}
+          {% if g and g.state == 'due' %}<div class="crop-note">Past the usual harvest time for this crop.</div>{% endif %}
+          {% if g and g.pct is none and g.state != 'future' %}<div class="crop-note">No usual duration is stored for this crop.</div>{% endif %}
         </div>
         <div class="crop-metric">
           <div class="crop-metric-row">
             <span class="label"><i class="fas fa-layer-group"></i> Soil Moisture</span>
-            <span class="val">{{ soil }}%</span>
+            <span class="val">{% if sn %}{{ '%.0f'|format(sn.moisture) }}%{% else %}—{% endif %}</span>
           </div>
-          <div class="prog-wrap"><div class="prog prog-amber" data-w="{{ soil }}%"></div></div>
+          {% if sn and sn.fresh %}<div class="prog-wrap"><div class="prog prog-amber" data-w="{{ sn.moisture|round|int }}%"></div></div>
+          <div class="crop-note">{% if sn.age_h < 1 %}Sensor reading just now.{% else %}Sensor reading, {{ sn.age_h|round|int }} h ago.{% endif %}</div>
+          {% elif sn %}<div class="crop-note">Last sensor reading {{ sn.when }} (BD time) is too old to trust.</div>
+          {% else %}<div class="crop-note"><span>No soil sensor linked.</span> <a href="{{ url_for('sensors.sensors_page') }}">Add one</a></div>{% endif %}
+        </div>
+        <div class="crop-metric">
+          <div class="crop-metric-row">
+            <span class="label"><i class="fas fa-tint"></i> Last irrigation</span>
+            <span class="val">
+              {% if ir.last %}{{ ir.last }} <span>({{ ir.days_ago }} day{{ 's' if ir.days_ago != 1 }} ago)</span>{% else %}Not logged{% endif %}
+            </span>
+          </div>
         </div>
         <div class="crop-footer">
           <span class="badge badge-green"><i class="fas fa-{{ crop_icon(f.crop_type) }}"></i> {{ f.crop_type }}</span>
@@ -134,7 +140,7 @@
     </div>
   </div>
 </div>
-
+{% endif %}
 
 <!-- ═══ GOOGLE MAPS FARM LOCATIONS ════════════════════════════ -->
 {% if farms %}
@@ -163,32 +169,45 @@ const FARM_NAMES     = {{ farms | map(attribute="farm_name") | list | tojson }};
 const FARM_CROPS     = {{ farms | map(attribute="crop_type") | list | tojson }};
 </script>
 {% endif %}
-<!-- Irrigation Reminders -->
+<!-- Irrigation Reminders: next watering = last logged irrigation + the usual interval for the crop -->
+{% if monitor %}
 <div class="card mt-20">
   <div class="card-header">
     <h2><i class="fas fa-tint"></i> Irrigation Reminders</h2>
-    <span class="badge badge-blue">Smart Schedule</span>
+    <span class="badge badge-blue">From your irrigation log</span>
   </div>
   <div class="card-body">
     <div class="irr-grid">
-      {% for f in farms %}
-      {% set cl = f.crop_type|lower %}
-      {% set req   = crop_water.get(cl, '25–30 mm/wk') %}
-      {% set days  = crop_interval.get(cl, 4) %}
-      <div class="irr-card {{ 'urgent' if days<=3 }}">
+      {% for m in monitor %}
+      {% set f = m.f %}{% set ir = m.irr %}
+      <div class="irr-card {{ 'urgent' if ir.kind in ('overdue','today') }}">
         <h4><i class="fas fa-tractor" style="color:var(--p-light)"></i> {{ f.farm_name }}</h4>
         <div class="irr-meta"><i class="fas fa-seedling"></i> {{ f.crop_type }} · {{ f.area }} ac</div>
-        <div class="irr-meta"><i class="fas fa-tint" style="color:#0288D1"></i> <strong>{{ req }}</strong></div>
-        <div class="irr-meta"><i class="fas fa-calendar-check"></i> Next: <strong>{{ days }} day{{ 's' if days!=1 }}</strong></div>
-        <div style="margin-top:10px">
-          <span class="badge {{ 'badge-amber' if days<=3 else 'badge-green' }}">
-            <i class="fas fa-{{ 'exclamation-triangle' if days<=3 else 'check' }}"></i>
-            {{ 'Due Soon' if days<=3 else 'On Schedule' }}
-          </span>
-        </div>
+        {% if m.water %}<div class="irr-meta"><i class="fas fa-tint" style="color:#0288D1"></i> <strong>{{ m.water }}</strong> <span style="font-size:11px;color:var(--muted)">typical need</span></div>{% endif %}
+        {% if ir.kind == 'no_guide' %}
+          <div class="irr-meta"><i class="fas fa-circle-info"></i> No irrigation guide stored for this crop.</div>
+          <div style="margin-top:10px"><span class="badge badge-gray">No guide</span></div>
+        {% elif ir.kind == 'never' %}
+          <div class="irr-meta"><i class="fas fa-calendar-check"></i> <span>Usually every {{ ir.every }} days. Nothing logged yet.</span></div>
+          <div style="margin-top:10px"><span class="badge badge-gray"><i class="fas fa-pen"></i> Log your first irrigation</span></div>
+        {% else %}
+          <div class="irr-meta"><i class="fas fa-calendar-check"></i> <span>Last:</span> <strong>{{ ir.last }}</strong></div>
+          <div class="irr-meta"><i class="fas fa-rotate"></i> <span>Usually every {{ ir.every }} days</span></div>
+          <div class="irr-meta"><i class="fas fa-hourglass-half"></i>
+            {% if ir.kind == 'overdue' %}<strong>{{ -ir.days_left }} day{{ 's' if ir.days_left != -1 }} overdue</strong>
+            {% elif ir.kind == 'today' %}<strong>Due today</strong>
+            {% else %}<span>Next in {{ ir.days_left }} day{{ 's' if ir.days_left != 1 }}</span>{% endif %}</div>
+          <div style="margin-top:10px">
+            <span class="badge {{ 'badge-amber' if ir.kind in ('overdue','today','soon') else 'badge-green' }}">
+              <i class="fas fa-{{ 'exclamation-triangle' if ir.kind in ('overdue','today','soon') else 'check' }}"></i>
+              {{ 'Overdue' if ir.kind == 'overdue' else 'Due today' if ir.kind == 'today' else 'Due soon' if ir.kind == 'soon' else 'On schedule' }}
+            </span>
+          </div>
+        {% endif %}
       </div>
       {% endfor %}
     </div>
+    <div class="crop-note" style="margin-top:12px">Rain is not counted here. Today's Tasks on the Dashboard checks the forecast before telling you to irrigate.</div>
   </div>
 </div>
 {% endif %}

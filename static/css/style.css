@@ -1459,3 +1459,9 @@ html[data-net="offline"] .net-banner{display:flex}
 [data-theme="dark"] [style*="border:1px solid #FFCDD2" i]{border-color:rgba(239,83,80,.4)!important}
 [data-theme="dark"] .btn-danger{background:rgba(239,83,80,.14);color:#FF8A84;border-color:rgba(239,83,80,.5)}
 [data-theme="dark"] .btn-danger:hover{background:#EF5350;color:#fff;border-color:#EF5350}
+
+/* v52: small notes under real-data metrics */
+.crop-note{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.45}
+.crop-note a{color:var(--p-mid);font-weight:600}
+.crop-metric-row .label{white-space:nowrap;flex-shrink:0}
+.crop-metric-row .val{text-align:right}

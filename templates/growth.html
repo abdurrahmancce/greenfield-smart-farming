@@ -44,7 +44,7 @@
             <select name="farm_id" class="form-control" required>
               <option value="">— Select Farm —</option>
               {% for f in farms %}
-              <option value="{{ f.id }}">{{ f.farm_name }} ({{ f.crop_type }})</option>
+              <option value="{{ f.id }}" data-days="{{ farm_days.get(f.id) or '' }}" data-planted="{{ f.planting_date or '' }}">{{ f.farm_name }} ({{ f.crop_type }})</option>
               {% endfor %}
             </select>
           </div>
@@ -56,6 +56,7 @@
             <div class="form-group">
               <label class="form-label">Expected Days to Harvest</label>
               <input type="number" name="expected_days" class="form-control" value="90" min="10" max="365"/>
+              <div class="crop-note" id="daysNote">Picks the usual number of days for the farm's crop when you choose a farm. Change it if your variety differs.</div>
             </div>
           </div>
           <div class="form-group">
@@ -186,4 +187,17 @@
     {% endif %}
   </div>
 </div>
+<script nonce="{{ csp_nonce }}">
+(function(){
+  var sel = document.querySelector('select[name="farm_id"]');
+  if(!sel) return;
+  sel.addEventListener('change', function(){
+    var o = sel.options[sel.selectedIndex];
+    var days = document.querySelector('input[name="expected_days"]');
+    var pd = document.querySelector('input[name="planting_date"]');
+    if(o && o.dataset.days && days) days.value = o.dataset.days;
+    if(o && o.dataset.planted && pd) pd.value = o.dataset.planted.slice(0,10);
+  });
+})();
+</script>
 {% endblock %}

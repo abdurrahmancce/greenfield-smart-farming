@@ -38,8 +38,10 @@ def growth_page():
             WHERE g.user_id={ph} ORDER BY g.created_at DESC""", (uid,)
     ).fetchall()
     conn.close()
-    today = datetime.now().strftime("%Y-%m-%d")
-    return render_template("growth.html", farms=farms, records=growth_records, today=today)
+    import realdata
+    today = realdata.bd_today().isoformat()
+    farm_days = {f["id"]: realdata.expected_days(f["crop_type"], f["planting_date"]) for f in farms}
+    return render_template("growth.html", farms=farms, records=growth_records, today=today, farm_days=farm_days)
 
 @bp.route("/growth/add", methods=["POST"])
 @login_required

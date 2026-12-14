@@ -118,7 +118,7 @@
     </div>
     <div class="card-body"><div class="chart-wrap">
       {% if crops %}
-        <canvas id="chartCrops" data-labels='{{ crops|tojson }}' data-values='{{ areas|tojson }}'></canvas>
+        <canvas id="chartCrops" data-labels='{{ crop_labels|tojson }}' data-values='{{ crop_areas|tojson }}'></canvas>
       {% else %}
         <div style="text-align:center;padding:40px;color:var(--muted)"><i class="fas fa-seedling" style="font-size:32px;margin-bottom:12px;display:block"></i>{{ 'ফসল নেই' if is_bn else 'No crops yet' }}</div>
       {% endif %}
@@ -161,6 +161,7 @@
       </div>
     </form>
     <div id="calcOut"></div>
+    <div class="crop-note" style="margin-top:10px">{{ 'এটি প্রতি একরের সাধারণ নির্দেশিকা, আপনার মাটি পরীক্ষার ফল নয়। সারের মাত্রা ঠিক করতে উপজেলা কৃষি অফিস বা BARC-এর সার সুপারিশ নির্দেশিকা দেখুন।' if is_bn else 'A general per-acre guide, not based on your soil test. Check the dose with your upazila agriculture office or the BARC Fertilizer Recommendation Guide before buying.' }}</div>
   </div>
 </div>
 
@@ -179,8 +180,8 @@
           <th>{{ 'খামার' if is_bn else 'Farm' }}</th>
           <th>{{ 'ফসল' if is_bn else 'Crop' }}</th>
           <th>{{ 'আয়তন' if is_bn else 'Area' }}</th>
-          <th>{{ 'আনুমানিক ফলন' if is_bn else 'Est. Yield' }}</th>
-          <th>{{ 'সাপ্তাহিক পানি' if is_bn else 'Water/Week' }}</th>
+          <th title="{{ 'BBS জাতীয় গড় ফলন × আপনার জমি' if is_bn else 'BBS national-average yield × your area' }}">{{ 'গড় ফলন (জাতীয়)' if is_bn else 'Avg. yield (national)' }}</th>
+          <th title="{{ 'ফসলভেদে সাধারণ সেচের প্রয়োজন (মিমি/সপ্তাহ) × জমি' if is_bn else 'Typical irrigation need (mm/week) × your area' }}">{{ 'সাধারণ সেচ/সপ্তাহ' if is_bn else 'Typical irrigation/week' }}</th>
           <th>{{ 'সাইজ' if is_bn else 'Size' }}</th>
         </tr>
       </thead>
@@ -191,8 +192,8 @@
           <td><strong>{{ labels[i] }}</strong></td>
           <td><span class="badge badge-green"><i class="fas fa-{{ crop_icon(crops[i]) }}"></i> {{ crops[i] }}</span></td>
           <td>{{ areas[i] }} ac</td>
-          <td>{{ (areas[i]*2.5)|round(1) }} t</td>
-          <td>{{ (areas[i]*45)|round(0)|int }} L</td>
+          <td>{% if est_yield[i] is not none %}{{ est_yield[i] }} t{% else %}—{% endif %}</td>
+          <td>{% if water_week[i] is not none %}{{ '{:,.0f}'.format(water_week[i]) }} L{% else %}—{% endif %}</td>
           <td><span class="badge {{ 'badge-green' if areas[i]>=5 else 'badge-blue' if areas[i]>=3 else 'badge-amber' }}">
             {{ ('বড়' if is_bn else 'Large') if areas[i]>=5 else ('মাঝারি' if is_bn else 'Medium') if areas[i]>=3 else ('ছোট' if is_bn else 'Small') }}
           </span></td>
@@ -200,6 +201,7 @@
         {% endfor %}
       </tbody>
     </table>
+    <div class="crop-note" style="padding:10px 16px">{{ 'গড় ফলন = বাংলাদেশ পরিসংখ্যান ব্যুরোর জাতীয় গড় × আপনার জমি। আপনার মাঠে কম-বেশি হবে। যে ফসলের তথ্য নেই সেখানে "—" দেখানো হয়।' if is_bn else 'Average yield = the BBS national average × your area, so your own field will differ. A dash means we have no figure for that crop.' }}</div>
   </div>
 </div>
 {% endif %}
@@ -288,15 +290,12 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ── Fertilizer Calculator ──
-const FERT = {
-  rice:    {N:120,P:60, K:60, notes:'Split N into 3 doses'},
-  wheat:   {N:100,P:60, K:40, notes:'Apply at sowing + tillering'},
-  maize:   {N:150,P:70, K:70, notes:'Side-dress at knee height'},
-  tomato:  {N:100,P:80, K:120,notes:'High K for fruit quality'},
-  potato:  {N:120,P:100,K:150,notes:'Apply K at planting'},
-  jute:    {N:80, P:40, K:40, notes:'Light feeder'},
-  mustard: {N:60, P:40, K:30, notes:'Apply B 0.5 kg/acre'},
-};
+const FERT_NPK = {{ fert_npk|tojson }};
+const FERT_NOTES = {
+  rice:'Split N into 3 doses', wheat:'Apply at sowing + tillering', maize:'Side-dress at knee height',
+  tomato:'High K for fruit quality', potato:'Apply K at planting', jute:'Light feeder', mustard:'Apply B 0.5 kg/acre'};
+const FERT = {};
+Object.keys(FERT_NOTES).forEach(k => { if (FERT_NPK[k]) FERT[k] = Object.assign({}, FERT_NPK[k], {notes: FERT_NOTES[k]}); });
 document.getElementById('fertForm')?.addEventListener('submit', e => {
   e.preventDefault();
   const fd = new FormData(e.target);

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Market Price Tracker{% endblock %}
 {% block page_title %}📊 Market Price Tracker{% endblock %}
-{% block page_sub %}Bangladesh crop market prices & selling advice — updated {{ updated }}{% endblock %}
+{% block page_sub %}Bangladesh crop prices: reference values and the prices farmers record{% endblock %}
 
 {% block head %}
 <style>
@@ -37,15 +37,16 @@
 <div style="background:#FFF8E1;border:1.5px solid #FFD54F;border-radius:10px;padding:11px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;font-size:13px">
   <i class="fas fa-database" style="color:#F57F17;font-size:16px;flex-shrink:0"></i>
   <div>
-    <strong style="color:#E65100">{{ 'আনুমানিক রেফারেন্স দাম (নভেম্বর ২০২৬)' if is_bn else 'Approximate reference prices (Nov 2026)' }}</strong>
-    <span style="color:#BF360C;margin-left:8px">{{ 'এগুলো সাধারণ রেফারেন্স মান, সরাসরি বাজারদর নয়। আপনার দেখা দাম নিচে লিখে সেভ করুন।' if is_bn else 'These are general reference values, not live quotes. Record the price you saw below.' }}</span>
+    <strong style="color:#E65100">{{ 'রেফারেন্স দাম, যাচাই করা নয়' if is_bn else 'Reference prices, not verified' }}</strong>
+    <span style="color:#BF360C;margin-left:8px">{{ 'এগুলো অ্যাপে বসানো পুরোনো রেফারেন্স মান। আজকের বাজারদর বা সরকারি তালিকা নয়। বিক্রির আগে আজকের দাম বাজারে দেখে নিন, আর নিচে আপনার দেখা দাম লিখে রাখুন।' if is_bn else 'These are built-in reference values, not today\'s market price and not from an official list. Check the price at your market before you sell, and record what you saw below.' }}</span>
+    <a href="https://dam.gov.bd" target="_blank" rel="noopener noreferrer" style="margin-left:6px;color:#E65100;font-weight:700">{{ 'কৃষি বিপণন অধিদপ্তর (DAM)' if is_bn else 'Official prices: DAM' }} ↗</a>
   </div>
 </div>
 {% endif %}
 
 <div class="disclaimer">
   <i class="fas fa-info-circle" style="color:#F57F17;margin-top:1px;flex-shrink:0"></i>
-  <span>{{ 'এগুলো বাংলাদেশ পাইকারি বাজারের আনুমানিক দাম। অঞ্চল, মান ও মৌসুম অনুযায়ী পার্থক্য হতে পারে।' if is_bn else 'Indicative averages for Bangladesh wholesale markets. Actual prices may vary by region, quality, and season.' }}</span>
+  <span>{{ 'বাজারদর অঞ্চল, মান ও মৌসুম অনুযায়ী অনেক বদলায়। "সম্প্রদায়ের দাম" শুধু তখনই দেখা যায় যখন অন্তত ৩ জন ব্যবহারকারী গত ১৪ দিনে দাম লিখেছেন।' if is_bn else 'Market prices change a lot by region, quality and season. "Reported by app users" appears only when at least 3 different users recorded a price in the last 14 days.' }}</span>
 </div>
 
 <div class="filter-bar">
@@ -70,7 +71,10 @@
     <div class="price-row">
       <span class="price-big">৳{{ data.price }}</span>
       <span class="price-unit">/ {{ data.unit }}</span>
+      {% if price_source != 'live' %}<span class="badge badge-amber" style="margin-left:6px;font-size:10px">{{ 'রেফারেন্স' if is_bn else 'reference' }}</span>{% endif %}
     </div>
+    {% set cm = community.get(data.crop) %}
+    {% if cm %}<div style="font-size:12px;margin-top:2px;color:var(--muted)">{{ 'অ্যাপ ব্যবহারকারীদের দাম' if is_bn else 'Reported by app users' }}: <b style="color:var(--text)">৳{{ '%g'|format(cm.median) }}</b> · {{ cm.farmers }} {{ 'জন, গত' if is_bn else 'users, last' }} {{ cm.days }} {{ 'দিন' if is_bn else 'days' }}</div>{% endif %}
     {% if data.spark|length >= 3 %}
     {% set mn = data.spark|min %}{% set mx = data.spark|max %}{% set rg = (mx - mn) or 1 %}{% set n = data.spark|length %}
     <svg viewBox="0 0 100 24" preserveAspectRatio="none" style="width:100%;height:28px;margin-top:6px" aria-hidden="true">
@@ -96,9 +100,8 @@
 
 <div style="margin-top:24px;text-align:center">
   <div style="font-size:13px;color:var(--muted)">
-    <i class="fas fa-sync-alt"></i> Prices last updated: <strong>{{ updated }}</strong>
-    &nbsp;|&nbsp;
-    <i class="fas fa-map-marker-alt"></i> Source: Dhaka wholesale market averages
+    {% if price_source == 'live' %}<i class="fas fa-sync-alt"></i> {{ 'সর্বশেষ আপডেট' if is_bn else 'Last updated' }}: <strong>{{ updated }}</strong> &nbsp;|&nbsp;{% endif %}
+    <i class="fas fa-circle-info"></i> {{ 'উৎস: অ্যাপে বসানো রেফারেন্স তালিকা (যাচাই করা নয়) ও ব্যবহারকারীদের লেখা দাম' if is_bn else 'Source: built-in reference table (unverified) and prices recorded by users' }}
   </div>
 </div>
 

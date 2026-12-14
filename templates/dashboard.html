@@ -10,7 +10,7 @@
   <div class="stat-card"><div class="stat-icon green"><i class="fas fa-tractor"></i></div><div class="stat-info"><h3>{{ total_farms }}</h3><p>{{ 'মোট খামার' if is_bn else 'Total Farms' }}</p></div></div>
   <div class="stat-card"><div class="stat-icon teal"><i class="fas fa-seedling"></i></div><div class="stat-info"><h3>{{ total_crops }}</h3><p>{{ 'ফসলের ধরন' if is_bn else 'Crop Varieties' }}</p></div></div>
   <div class="stat-card"><div class="stat-icon blue"><i class="fas fa-ruler-combined"></i></div><div class="stat-info"><h3>{{ total_area }} ac</h3><p>{{ 'মোট জমি' if is_bn else 'Total Area' }}</p></div></div>
-  <div class="stat-card"><div class="stat-icon amber"><i class="fas fa-thermometer-half"></i></div><div class="stat-info"><h3>{{ weather.temperature }}°C</h3><p>{{ weather.city }} Temp</p></div></div>
+  <div class="stat-card"><div class="stat-icon amber"><i class="fas fa-thermometer-half"></i></div><div class="stat-info"><h3>{% if weather.source == 'live' %}{{ weather.temperature }}°C{% else %}—{% endif %}</h3><p>{{ weather.city }} Temp</p></div></div>
   <div class="stat-card"><div class="stat-icon purple"><i class="fas fa-book-open"></i></div><div class="stat-info"><h3>{{ total_notes }}</h3><p>{{ 'খামার নোট' if is_bn else 'Farm Notes' }}</p></div></div>
 </div>
 
@@ -76,6 +76,9 @@
         <a href="{{ url_for('weather') }}" class="btn btn-secondary btn-sm">Full Report</a>
       </div>
       <div class="card-body" style="padding:16px 22px">
+        {% if weather.source != 'live' %}
+        <div style="text-align:center;padding:26px 8px;color:var(--muted);font-size:13.5px"><i class="fas fa-cloud" style="font-size:34px;display:block;margin-bottom:10px;opacity:.6"></i>Live weather is not available right now. Nothing is shown rather than a made-up temperature.</div>
+        {% else %}
         <div style="display:flex;align-items:center;gap:18px;margin-bottom:14px">
           <i class="fas fa-{{ weather.icon }}" style="font-size:52px;color:var(--p-light)"></i>
           <div>
@@ -100,6 +103,7 @@
             <div style="font-size:10px;color:var(--muted)">UV Index</div>
           </div>
         </div>
+        {% endif %}
       </div>
     </div>
 

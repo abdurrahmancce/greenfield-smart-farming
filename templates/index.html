@@ -119,10 +119,10 @@
       {% endif %}
     </div>
     <div class="hero-stats">
-      <div class="hstat"><h3>6</h3><p>Smart Modules</p></div>
-      <div class="hstat"><h3>50+</h3><p>Crop Types</p></div>
-      <div class="hstat"><h3>Live</h3><p>Weather API</p></div>
-      <div class="hstat"><h3>Free</h3><p>Open Source</p></div>
+      <div class="hstat"><h3>{{ n_tools }}</h3><p>Farm tools</p></div>
+      <div class="hstat"><h3>{{ n_crops }}</h3><p>Crops with reference yields</p></div>
+      <div class="hstat"><h3>5-day</h3><p>OpenWeather forecast</p></div>
+      <div class="hstat"><h3>Free</h3><p>বাংলা &amp; English</p></div>
     </div>
   </div>
 </section>
@@ -135,9 +135,9 @@
   <div class="features-grid">
     {% for icon, title, desc, tag in [
       ('tachometer-alt', 'Dashboard',          'Live stats — total farms, crop varieties, area, weather snapshot and recent activity all in one view.',         'Live'),
-      ('tractor',        'Farm Management',    'Add, edit, delete farms. Full crop monitor with growth stage, water level, soil moisture progress bars.',       'CRUD'),
-      ('cloud-sun',      'Live Weather',       'Real OpenWeather API integration with 7-day forecast, farming advice and city search.',                        'API'),
-      ('chart-line',     'Analytics',          '4 interactive Chart.js charts — farm areas, water usage, harvest trends, crop distribution doughnut.',         'Charts'),
+      ('tractor',        'Farm Management',    'Add, edit, delete farms. Crop monitor built from your own records: growth from the planting date, last irrigation and soil-sensor moisture.',       'CRUD'),
+      ('cloud-sun',      'Live Weather',       'Real OpenWeather API integration with a 5-day forecast, farming advice and city search.',                        'API'),
+      ('chart-line',     'Analytics',          '4 interactive Chart.js charts: farm areas, water usage, income vs expense, crop distribution.',         'Charts'),
       ('flask',          'Fertilizer Calc',    'N-P-K calculator with results that save to your account — edit and delete old calculations anytime.',          'Saved'),
       ('book-open',      'Farm Notes',         '6-category farm log — add observations per farm, edit and delete notes with live search filter.',              'Editable'),
       ('tint',           'Irrigation Planner', 'Smart per-crop watering reminders with urgency alerts and water requirement calculations.',                    'Smart'),
@@ -179,8 +179,8 @@
 
 <!-- ── STATS BANNER ───────────────────────────────────────────── -->
 <div class="stats-banner">
-  <div class="sb-item"><h2>6</h2><p>Smart Modules</p></div>
-  <div class="sb-item"><h2>100%</h2><p>Free & Open Source</p></div>
+  <div class="sb-item"><h2>{{ n_tools }}</h2><p>Farm tools</p></div>
+  <div class="sb-item"><h2>Free</h2><p>No ads, no card needed</p></div>
   <div class="sb-item"><h2>Live</h2><p>OpenWeather API</p></div>
   <div class="sb-item"><h2>Secure</h2><p>Password Hashing</p></div>
 </div>
@@ -212,7 +212,7 @@
 <!-- ── FOOTER ────────────────────────────────────────────────── -->
 <footer class="home-footer">
   🌱 GreenField Smart Farming &nbsp;|&nbsp;
-  Flask · SQLite · Chart.js · OpenWeather &nbsp;|&nbsp;
+  Flask · PostgreSQL · Chart.js · OpenWeather &nbsp;|&nbsp;
   <a href="{{ url_for('dashboard') }}">Dashboard</a> ·
   <a href="{{ url_for('farms') }}">Farms</a> ·
   <a href="{{ url_for('notes') }}">Notes</a>

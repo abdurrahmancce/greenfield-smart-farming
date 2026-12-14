@@ -98,13 +98,14 @@ def forecast_farm(crop_key, area, price, expenses, income, yield_override=None, 
 
 # Growing seasons (rough guide from the PLANTING month - real calendars vary by region and variety)
 _RICE = {"aus": ("Aus", "আউশ"), "aman": ("Aman", "আমন"), "boro": ("Boro", "বোরো")}
+WINTER_CROPS = {"wheat", "mustard", "potato", "lentil", "onion", "garlic", "tomato", "maize", "chilli"}   # grown in the cool, dry season
 _OTHER = {"rabi": ("Rabi (winter)", "রবি (শীত)"), "kharif1": ("Kharif-1 (pre-monsoon)", "খরিফ-১ (প্রাক-বর্ষা)"),
           "kharif2": ("Kharif-2 (monsoon)", "খরিফ-২ (বর্ষা)")}
 
 
 def season_of(crop_key, planting_date):
     """{'key','en','bn'} for the season a farm was planted in, or None if the date is missing/unreadable.
-    Rice: Mar-May = Aus, Jun-Oct = Aman, Nov-Feb = Boro.  Other crops: Nov-Feb = Rabi, Mar-Jun = Kharif-1, Jul-Oct = Kharif-2."""
+    Rice: Mar-May = Aus, Jun-Oct = Aman, Nov-Feb = Boro.  Other crops: Nov-Feb = Rabi, Mar-Jun = Kharif-1, Jul-Oct = Kharif-2; winter crops planted Sep-Oct count as Rabi."""
     try:
         m = int(str(planting_date)[5:7])
         if not 1 <= m <= 12 or str(planting_date)[4] != "-":
@@ -115,7 +116,10 @@ def season_of(crop_key, planting_date):
         k = "aus" if 3 <= m <= 5 else "aman" if 6 <= m <= 10 else "boro"
         en, bn = _RICE[k]
     else:
-        k = "rabi" if (m >= 11 or m <= 2) else "kharif1" if m <= 6 else "kharif2"
+        if crop_key in WINTER_CROPS and (m >= 9 or m <= 2):
+            k = "rabi"                       # e.g. wheat or tomato planted in October is a winter (Rabi) crop
+        else:
+            k = "rabi" if (m >= 11 or m <= 2) else "kharif1" if m <= 6 else "kharif2"
         en, bn = _OTHER[k]
     return {"key": k, "en": en, "bn": bn}
 

@@ -117,8 +117,12 @@
             {% endfor %}
           </div>
           {% endif %}
+          {% if d.chart.moisture %}
           <div class="sn-chart"><canvas id="snc{{ d.id }}"></canvas></div>
           <script type="application/json" id="snd{{ d.id }}">{{ d.chart|tojson }}</script>
+          {% else %}
+          <p class="sn-note" style="margin:8px 0">{{ tr('No readings in the last 48 hours, so there is no chart.','গত ৪৮ ঘণ্টায় কোনো রিডিং নেই, তাই চার্ট নেই।') }}</p>
+          {% endif %}
         {% else %}
           <p class="sn-note">{{ tr('No readings yet.','এখনো কোনো রিডিং নেই।') }}</p>
         {% endif %}
