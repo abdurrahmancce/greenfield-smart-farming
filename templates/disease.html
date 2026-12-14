@@ -115,9 +115,6 @@
             <div style="display:flex;justify-content:space-between;margin-bottom:6px">
               <span class="fs-13 text-muted">Confidence</span><span class="fs-13 fw-600" id="confidenceText"></span>
             </div>
-            <div style="background:var(--border);border-radius:8px;height:10px;overflow:hidden">
-              <div id="confidenceBar" style="height:100%;border-radius:8px;transition:width 1s ease;background:var(--accent)"></div>
-            </div>
           </div>
           <div style="margin-bottom:20px">
             <p class="fs-13 text-muted" style="margin-bottom:8px"><i class="fas fa-check-circle" style="color:var(--accent)"></i> Matched symptoms:</p>
@@ -222,8 +219,7 @@ document.getElementById('diseaseForm').addEventListener('submit',async function(
     else{
       document.getElementById('diagnosisCard').style.display='block';document.getElementById('noMatchCard').style.display='none';
       document.getElementById('diseaseTitle').textContent=data.emoji+' '+data.disease;
-      document.getElementById('confidenceText').textContent=data.confidence+'% match';
-      document.getElementById('confidenceBar').style.width=data.confidence+'%';
+      {const l=LVL(data.confidence),ct=document.getElementById('confidenceText');ct.textContent=l.t;ct.style.color=l.c;}
       document.getElementById('treatmentText').textContent=data.treatment;
       document.getElementById('preventionText').textContent=data.prevention;
       const sev=data.severity,badge=document.getElementById('severityBadge');
@@ -243,6 +239,8 @@ function resetForm(){document.getElementById('symptoms').value='';document.getEl
 (function(){
   const BN=document.documentElement.lang==='bn';
   const T=(en,bn)=>BN?bn:en;
+  /* Certainty is shown as a level only: a model's own percentage looks precise but is not (field tests are far below lab figures). */
+  const LVL=c=>c>=70?{t:T('High','উচ্চ'),c:'#2e7d32'}:c>=55?{t:T('Medium','মাঝারি'),c:'#f9a825'}:{t:T('Low','কম'),c:'#c62828'};
   const $=id=>document.getElementById(id);
   const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
   const MAX_PHOTOS=3;
@@ -325,7 +323,7 @@ function resetForm(){document.getElementById('symptoms').value='';document.getEl
   function shareText(d,title){
     const L=[];
     L.push('GreenField — '+T('Crop Disease Report','ফসলের রোগ নির্ণয় রিপোর্ট'));
-    L.push(title+(d.confidence&&d.health_status!=='unclear'?' ('+T('AI certainty ~','AI নিশ্চয়তা ~')+d.confidence+'%)':''));
+    L.push(title+(d.confidence&&d.health_status!=='unclear'?' ('+T('AI certainty: ','AI নিশ্চয়তা: ')+LVL(d.confidence).t+')':''));
     if(d.plant_identified)L.push(T('Plant: ','গাছ: ')+d.plant_identified);
     if(d.summary)L.push(d.summary);
     const add=(h,a)=>{if(a&&a.length){L.push('');L.push(h);a.forEach(x=>L.push('- '+x))}};
@@ -363,17 +361,15 @@ function resetForm(){document.getElementById('symptoms').value='';document.getEl
     const ph=el('p','print-only','GreenField · '+T('Crop Disease Report','ফসলের রোগ নির্ণয় রিপোর্ট')+' · '+new Date().toLocaleDateString(BN?'bn-BD':'en-GB'));ph.style.cssText='font-weight:600;margin:0 0 8px';body.appendChild(ph);
     if(d.plant_identified){body.appendChild(el('p','fs-13 text-muted',T('Plant: ','গাছ: ')+d.plant_identified))}
     if(d.health_status!=='unclear'&&d.is_plant){
-      const row=el('div');row.style.cssText='display:flex;justify-content:space-between;margin:6px 0';
-      const lvl=d.confidence>=70?T('High','উচ্চ'):d.confidence>=55?T('Medium','মাঝারি'):T('Low','কম');
-      row.append(el('span','fs-13 text-muted',T('AI certainty (estimate)','AI-এর নিশ্চয়তা (অনুমান)')),el('span','fs-13 fw-600',lvl+' · '+d.confidence+'%'));
-      const track=el('div');track.style.cssText='background:var(--border);border-radius:8px;height:10px;overflow:hidden;margin-bottom:8px';
-      const bar=el('div');bar.style.cssText='height:100%;border-radius:8px;background:'+(d.confidence>=70?'#2e7d32':d.confidence>=50?'#f9a825':'#c62828')+';width:'+d.confidence+'%';
-      track.appendChild(bar);body.append(row,track);
+      const lv=LVL(d.confidence);
+      const row=el('div');row.style.cssText='display:flex;justify-content:space-between;align-items:center;margin:6px 0 10px';
+      const chip=el('span','fs-13 fw-600',lv.t);chip.style.cssText='padding:2px 12px;border-radius:12px;border:1.5px solid '+lv.c+';color:'+lv.c;
+      row.append(el('span','fs-13 text-muted',T('AI certainty (estimate)','AI-এর নিশ্চয়তা (অনুমান)')),chip);body.appendChild(row);
       const v=d.verification||{};
       const vmsg={agree:['✅',T('Two independent AI checks agree on this diagnosis.','দুটি আলাদা AI যাচাই একই নির্ণয়ে একমত।')],
         partial:['🟡',T('Two AI checks partly agree — the problem is in the same family but not certain.','দুটি AI যাচাই আংশিক একমত — সমস্যাটি একই ধরনের, তবে নিশ্চিত নয়।')],
         disagree:['⚠️',T('Two AI checks gave different answers, so certainty is capped. Please confirm with an expert.','দুটি AI যাচাই ভিন্ন উত্তর দিয়েছে, তাই নিশ্চয়তা কমিয়ে দেখানো হয়েছে। বিশেষজ্ঞের সাথে নিশ্চিত হোন।')],
-        single:['ℹ️',T('Only one AI check was available this time, so certainty is capped at 65%.','এবার একটিমাত্র AI যাচাই পাওয়া গেছে, তাই নিশ্চয়তা সর্বোচ্চ ৬৫% দেখানো হয়েছে।')]}[v.agreement];
+        single:['ℹ️',T('Only one AI check was available this time, so certainty is kept at Medium or lower.','এবার একটিমাত্র AI যাচাই পাওয়া গেছে, তাই নিশ্চয়তা মাঝারি বা তার কম রাখা হয়েছে।')]}[v.agreement];
       if(vmsg){const vp=el('p','fs-12 text-muted',vmsg[0]+' '+vmsg[1]);vp.style.margin='0 0 12px';body.appendChild(vp)}
       if(d.caution){const cp=el('p','fs-12',(d.health_status==='healthy'?'🔎 ':'⚠️ ')+d.caution);cp.style.cssText='margin:0 0 12px;padding:8px 10px;border-radius:8px;background:rgba(249,168,37,.15)';body.appendChild(cp)}
       if(d.severity&&d.severity!=='None'){
@@ -391,7 +387,7 @@ function resetForm(){document.getElementById('symptoms').value='';document.getEl
      section(T('🧴 Chemical options (follow the label)','🧴 রাসায়নিক উপায় (লেবেল মেনে ব্যবহার করুন)'),d.treatment.chemical_options,'pr-info'),
      section(T('🛡️ Prevention','🛡️ প্রতিরোধ'),d.prevention,'pr-info')].forEach(x=>x&&body.appendChild(x));
     if(d.other_possibilities&&d.other_possibilities.length){
-      body.appendChild(section(T('🤔 Other possibilities','🤔 অন্যান্য সম্ভাবনা'),d.other_possibilities.map(o=>o.name+' (~'+o.confidence+'%)')));
+      body.appendChild(section(T('🤔 Other possibilities','🤔 অন্যান্য সম্ভাবনা'),d.other_possibilities.map(o=>o.name)));
     }
     if(d.needs_expert){
       body.appendChild(section(T('👨‍🌾 Please confirm with an expert','👨‍🌾 বিশেষজ্ঞের সাথে নিশ্চিত হোন'),
@@ -419,7 +415,7 @@ function resetForm(){document.getElementById('symptoms').value='';document.getEl
         const main=el('div','hist-main');
         const name=h.diagnosis||(h.health_status==='healthy'?T('Healthy plant','সুস্থ গাছ'):T('No clear diagnosis','স্পষ্ট নির্ণয় নেই'));
         main.appendChild(el('div','hist-title',STATUS_ICON[h.health_status]+' '+name));
-        main.appendChild(el('div','hist-sub',[fmtDate(h.created_at),h.confidence?h.confidence+'%':'',h.farm_name||''].filter(Boolean).join(' · ')));
+        main.appendChild(el('div','hist-sub',[fmtDate(h.created_at),h.confidence?LVL(h.confidence).t:'',h.farm_name||''].filter(Boolean).join(' · ')));
         const del=el('button','hist-del');del.type='button';del.setAttribute('aria-label',T('Delete','মুছুন'));del.innerHTML='<i class="fas fa-trash"></i>';
         del.onclick=async e=>{e.stopPropagation();if(!confirm(T('Delete this diagnosis?','এই নির্ণয়টি মুছে ফেলবেন?')))return;
           await fetch('/api/disease-history/'+h.id+'/delete',{method:'POST'});loadHistory()};

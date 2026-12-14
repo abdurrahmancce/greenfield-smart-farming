@@ -1261,8 +1261,12 @@ CROP_WATER    = {"rice":"35–40 mm/wk","wheat":"20–25 mm/wk","maize":"25–30
                  "tomato":"30–35 mm/wk","potato":"28–32 mm/wk",
                  "jute":"15–20 mm/wk","mustard":"18–22 mm/wk"}
 
+# kg of nutrient per acre. Only "rice" is sourced: HYV Boro, BRRI 2010 (as cited in the Unnayan Onneshan
+# report "Fertilizer Requirement for Boro Rice Production in Bangladesh"): N 110-130, P 50-55, K 79-82 kg/ha
+# (averages 120 / 52.5 / 80.5) divided by 2.471 ha/acre. The other crops are NOT verified against BARC FRG.
+CROP_NPK_SOURCED = {"rice"}
 CROP_NPK = {
-    "rice":{"N":60,"P":30,"K":20},    "wheat":{"N":80,"P":40,"K":30},
+    "rice":{"N":49,"P":21,"K":33},    "wheat":{"N":80,"P":40,"K":30},
     "maize":{"N":100,"P":50,"K":40},  "tomato":{"N":120,"P":60,"K":80},
     "potato":{"N":90,"P":70,"K":100}, "jute":{"N":50,"P":20,"K":15},
     "mustard":{"N":40,"P":20,"K":15}, "default":{"N":60,"P":30,"K":30},
@@ -3384,7 +3388,7 @@ def _scan_text(r, data):
     lines = []
     if data.get("summary"):
         lines.append(data["summary"])
-    lines.append(L("AI confidence: ", "AI-এর নিশ্চয়তা: ") + f"{data.get('confidence', 0)}%"
+    lines.append(L("AI certainty: ", "AI-এর নিশ্চয়তা: ") + _certainty_label(data.get('confidence', 0), bn)
                  + (L(" · Severity: ", " · তীব্রতা: ") + data["severity"] if data.get("severity") not in (None, "", "None") else ""))
     for label, key in ((L("Do first", "প্রথমে করণীয়"), "immediate_steps"),
                        (L("Organic options", "জৈব উপায়"), "organic_options"),
@@ -3396,6 +3400,13 @@ def _scan_text(r, data):
         lines.append(L("Prevention", "প্রতিরোধ") + ": " + "; ".join(data["prevention"]))
     lines.append(L("(From AI photo diagnosis, ", "(AI ছবি-নির্ণয় থেকে, ") + (r["created_at"] or "")[:10] + ")")
     return "\n".join(lines)
+
+
+def _certainty_label(c, bn=False):
+    """Level only: a model's own percentage looks precise but is not."""
+    c = int(c or 0)
+    en, b = ("High", "উচ্চ") if c >= 70 else ("Medium", "মাঝারি") if c >= 55 else ("Low", "কম")
+    return b if bn else en
 
 
 def _scan_title(r):
@@ -3449,7 +3460,7 @@ def api_scan_to_growth(sid):
         conn.close()
         return jsonify({"error": "This farm has no growth record yet. Add one in Growth Tracker first, or use Farm Notes.",
                         "no_growth": True}), 400
-    line = f"[{(r['created_at'] or '')[:10]}] {_scan_title(r)} ({r['confidence']}%)"
+    line = f"[{(r['created_at'] or '')[:10]}] {_scan_title(r)} ({_certainty_label(r['confidence'], r['lang'] == 'bn')})"
     new_notes = ((g["notes"] or "").rstrip() + "\n" + line).strip()[:2000]
     conn.execute("UPDATE crop_growth SET notes=? WHERE id=? AND user_id=?", (new_notes, g["id"], uid))
     conn.execute("UPDATE disease_scans SET farm_id=? WHERE id=? AND user_id=?", (fid, sid, uid))

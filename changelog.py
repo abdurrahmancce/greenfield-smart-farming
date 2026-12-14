@@ -188,6 +188,15 @@ _ENTRIES = [
     _r("2026-12-14", "data", "Honest market page and one fertilizer table",
        "The Market page no longer says it was updated just now. Built-in prices are labelled reference and unverified, with a link to DAM, and a user-reported price shows once "
        "3 people recorded one. The two fertilizer calculators now share one table (they differed by 2x). Landing-page claims were corrected."),
+    _r("2026-12-14", "data", "Rice fertilizer dose now has a named source",
+       "The rice N-P-K amounts follow the BRRI (2010) recommendation for HYV Boro rice, converted to per acre. "
+       "Other crops are still approximate and say so on the page."),
+    _r("2026-12-14", "ai", "Disease certainty shown as High, Medium or Low",
+       "A model's own percentage looks precise but is not, so the diagnosis now shows a level only, in the result, "
+       "history, notes and shared text."),
+    _r("2026-12-14", "fix", "Farm map places pins more reliably",
+       "District centres are built in, found places are remembered on the device, and a failed lookup is retried. "
+       "Farms that still cannot be placed are counted under the map."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

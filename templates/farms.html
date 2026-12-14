@@ -333,24 +333,62 @@ const FARM_CROPS     = {{ farms | map(attribute="crop_type") | list | tojson }};
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
 /* ── Real Farm Map — Leaflet.js + OpenStreetMap Nominatim (free, no key) ── */
-async function geocodeCity(city) {
-  const cacheKey = 'geo_' + city.toLowerCase().trim();
-  const cached = sessionStorage.getItem(cacheKey);
-  if (cached) return JSON.parse(cached);
+/* District centres (approximate, from public gazetteer coordinates). Looked up first so most pins never
+   depend on the rate-limited Nominatim service; unknown places still fall back to Nominatim. */
+const BD_PLACES = {
+ 'dhaka':[23.8103,90.4125],'gazipur':[23.9999,90.4203],'narayanganj':[23.6238,90.5],'munshiganj':[23.5422,90.5305],
+ 'manikganj':[23.8644,90.0047],'narsingdi':[23.9322,90.715],'tangail':[24.2513,89.9167],'kishoreganj':[24.4449,90.7766],
+ 'faridpur':[23.6071,89.8429],'gopalganj':[23.005,89.8266],'madaripur':[23.1641,90.1896],'rajbari':[23.7574,89.6445],
+ 'shariatpur':[23.2423,90.4348],'chattogram':[22.3569,91.7832],'chittagong':[22.3569,91.7832],"cox's bazar":[21.4272,92.0058],
+ 'coxs bazar':[21.4272,92.0058],'cumilla':[23.4607,91.1809],'comilla':[23.4607,91.1809],'feni':[23.0159,91.3976],
+ 'noakhali':[22.8696,91.0995],'lakshmipur':[22.9425,90.8412],'chandpur':[23.2513,90.8518],'brahmanbaria':[23.9571,91.1115],
+ 'khagrachhari':[23.1193,91.9847],'rangamati':[22.7324,92.2985],'bandarban':[22.1953,92.2184],'rajshahi':[24.3745,88.6042],
+ 'bogura':[24.8465,89.3776],'bogra':[24.8465,89.3776],'pabna':[24.0064,89.2372],'sirajganj':[24.4534,89.7006],
+ 'natore':[24.4206,89.0],'naogaon':[24.7936,88.9318],'chapainawabganj':[24.5965,88.2775],'chapai nawabganj':[24.5965,88.2775],
+ 'joypurhat':[25.0968,89.0227],'khulna':[22.8456,89.5403],'jashore':[23.1634,89.2182],'jessore':[23.1634,89.2182],
+ 'satkhira':[22.7185,89.0705],'bagerhat':[22.6516,89.7859],'narail':[23.1725,89.5126],'magura':[23.4873,89.4199],
+ 'jhenaidah':[23.5448,89.1539],'kushtia':[23.9013,89.1205],'chuadanga':[23.6402,88.8418],'meherpur':[23.7622,88.6318],
+ 'barishal':[22.701,90.3535],'barisal':[22.701,90.3535],'bhola':[22.6859,90.6482],'patuakhali':[22.3596,90.329],
+ 'pirojpur':[22.5841,89.972],'jhalokati':[22.6406,90.1987],'barguna':[22.1591,90.1257],'sylhet':[24.8949,91.8687],
+ 'moulvibazar':[24.4829,91.7774],'habiganj':[24.3745,91.4156],'sunamganj':[25.0715,91.4073],'rangpur':[25.7439,89.2752],
+ 'dinajpur':[25.6279,88.6332],'thakurgaon':[26.0337,88.4616],'panchagarh':[26.3411,88.5542],'nilphamari':[25.931,88.856],
+ 'lalmonirhat':[25.9923,89.2847],'kurigram':[25.8054,89.6361],'gaibandha':[25.3288,89.528],'mymensingh':[24.7471,90.4203],
+ 'jamalpur':[24.9375,89.9372],'sherpur':[25.0204,90.0153],'netrokona':[24.8703,90.7279]
+};
+function builtinCoords(city) {
+  const c = city.toLowerCase().replace(/[.,]/g, ' ').replace(/\b(district|city|sadar|bangladesh|division)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  let hit = BD_PLACES[c];
+  if (!hit) { for (const k of Object.keys(BD_PLACES)) { if ((' ' + c + ' ').includes(' ' + k + ' ')) { hit = BD_PLACES[k]; break; } } }
+  return hit ? { lat: hit[0], lng: hit[1] } : null;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function cacheGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function cacheSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
-  try {
-    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=bd&q=${encodeURIComponent(city)}`;
-    const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
-    const data = await res.json();
-    if (data && data.length > 0) {
-      const coords = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
-      sessionStorage.setItem(cacheKey, JSON.stringify(coords));
-      return coords;
-    }
-  } catch (err) {
-    console.warn('Geocoding failed for', city, err);
+async function geocodeCity(city) {
+  const own = builtinCoords(city);
+  if (own) return own;
+  const cacheKey = 'geo2_' + city.toLowerCase().trim();
+  const cached = cacheGet(cacheKey);          // only successful lookups are cached, so failures are retried next visit
+  if (cached) return cached;
+  // Nominatim allows ~1 request per second; retry a couple of times if it refuses or the network blips.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=bd&q=${encodeURIComponent(city)}`;
+      const res = await fetch(url, { headers: { 'Accept-Language': 'en' } });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.length > 0) {
+          const coords = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+          cacheSet(cacheKey, coords);
+          return coords;
+        }
+        return null;                            // the service answered: this place does not exist
+      }
+    } catch (err) { /* network error: try again */ }
+    await sleep(1200 * (attempt + 1));
   }
-  return null; // Location not found — skip this marker
+  return null;
 }
 
 async function initFarmMap() {
@@ -370,6 +408,7 @@ async function initFarmMap() {
 
   const bounds = [];
   const seen   = {}; // avoid re-geocoding duplicate city names
+  let missed = 0;
 
   for (let i = 0; i < FARM_LOCATIONS.length; i++) {
     const city = (FARM_LOCATIONS[i] || '').trim();
@@ -378,12 +417,12 @@ async function initFarmMap() {
     const key = city.toLowerCase();
     let coords = seen[key];
     if (!coords) {
+      const local = builtinCoords(city) || cacheGet('geo2_' + key);
       coords = await geocodeCity(city);
       seen[key] = coords;
-      // Nominatim usage policy: max 1 request/sec — small delay between calls
-      await new Promise(r => setTimeout(r, 350));
+      if (!local) await sleep(1100);   // pause only after a real network lookup (Nominatim: max 1 request/sec)
     }
-    if (!coords) continue; // couldn't find this location — skip silently
+    if (!coords) { missed++; continue; }
 
     const marker = L.marker([coords.lat, coords.lng]).addTo(map);
     marker.bindPopup(`
@@ -398,6 +437,13 @@ async function initFarmMap() {
 
   if (bounds.length > 0) {
     map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+    if (missed > 0) {
+      const note = document.createElement('p');
+      note.className = 'text-muted fs-12';
+      note.style.margin = '8px 0 0';
+      note.textContent = {{ ('%d টি খামারের অবস্থান ম্যাপে বসানো যায়নি। জেলার নাম ঠিকভাবে লিখে দেখুন।' if is_bn else '%d farm location(s) could not be placed. Try entering the district name.')|tojson }}.replace('%d', missed);
+      mapEl.parentNode.insertBefore(note, mapEl.nextSibling);
+    }
   } else {
     mapEl.innerHTML = `
       <div style="padding:60px 20px;text-align:center;color:var(--muted)">
