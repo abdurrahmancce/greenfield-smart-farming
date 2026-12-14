@@ -2517,12 +2517,12 @@ def detect_disease(crop_type, symptoms_text, additional_info=""):
 def disease_page():
     farms = []
     try:
-        conn = get_db(); cur = conn.cursor()
-        ph = "%s" if USE_POSTGRES else "?"
-        cur.execute(f"SELECT id, farm_name, crop_type FROM farms WHERE user_id={ph} ORDER BY farm_name", (session["user_id"],))
-        farms = cur.fetchall(); conn.close()
+        conn = get_db()
+        farms = conn.execute("SELECT id, farm_name, crop_type FROM farms WHERE user_id=? ORDER BY farm_name",
+                             (session["user_id"],)).fetchall()
+        conn.close()
     except Exception:
-        _log.debug("ignored error", exc_info=True)
+        _log.warning("disease page: could not load the farm list", exc_info=True)   # was silent, which hid the cause
     return render_template("disease.html", farms=farms)
 
 @app.route("/api/disease-detect", methods=["POST"])

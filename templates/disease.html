@@ -395,7 +395,7 @@ function resetForm(){document.getElementById('symptoms').value='';document.getEl
     }
     const act=actions(d);if(act)body.appendChild(act);
     body.appendChild(shareRow(d,title));
-    const note=el('p','fs-12 text-muted',T('AI-generated from the photo(s), where possible cross-checked by a second AI model. The % is the AI\'s own estimate, not a lab test, and it can be wrong because many plant problems look alike. Use it as guidance, not a final verdict. Always follow pesticide label instructions.','ছবি থেকে AI তৈরি করেছে এবং সম্ভব হলে দ্বিতীয় একটি AI মডেল যাচাই করেছে। শতাংশটি AI-এর নিজের অনুমান, ল্যাবরেটরি পরীক্ষা নয়, আর অনেক গাছের সমস্যা দেখতে একই রকম হওয়ায় ভুল হতে পারে। এটিকে পরামর্শ হিসেবে নিন, চূড়ান্ত সিদ্ধান্ত নয়। কীটনাশকের লেবেলের নির্দেশনা সবসময় মেনে চলুন।'));
+    const note=el('p','fs-12 text-muted',T('AI-generated from the photo(s), where possible cross-checked by a second AI model. The certainty level is the AI\'s own estimate, not a lab test, and it can be wrong because many plant problems look alike. Use it as guidance, not a final verdict. Always follow pesticide label instructions.','ছবি থেকে AI তৈরি করেছে এবং সম্ভব হলে দ্বিতীয় একটি AI মডেল যাচাই করেছে। নিশ্চয়তার মাত্রাটি AI-এর নিজের অনুমান, ল্যাবরেটরি পরীক্ষা নয়, আর অনেক গাছের সমস্যা দেখতে একই রকম হওয়ায় ভুল হতে পারে। এটিকে পরামর্শ হিসেবে নিন, চূড়ান্ত সিদ্ধান্ত নয়। কীটনাশকের লেবেলের নির্দেশনা সবসময় মেনে চলুন।'));
     note.style.cssText='margin-top:16px;padding-top:12px;border-top:1px solid var(--border)';body.appendChild(note);
     card.appendChild(body);box.appendChild(card);
     box.scrollIntoView({behavior:'smooth',block:'start'});

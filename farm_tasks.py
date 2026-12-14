@@ -114,6 +114,11 @@ TOPDRESS_RAIN_MM = 10                               # heavy rain can wash top-dr
 WEATHER_KINDS = ("rain_alert", "heat_alert", "cold_alert")
 
 
+def _rain_likely(wx):
+    """Same test the spray warning uses, so the two messages never contradict each other."""
+    return bool(wx) and (wx.get("rain_mm", 0) >= SPRAY_RAIN_MM or wx.get("pop", 0) >= 0.6)
+
+
 def spray_block_reason(wx, bn=False):
     """A plain sentence when today's forecast makes spraying a bad idea, else None."""
     if not wx:
@@ -256,7 +261,8 @@ def build_tasks(farm, growth=None, last_irrigation=None, scan=None, wx=None, tod
             days = (today - li).days
             if days >= every:
                 add("irrigate", days=days, crop=crop_label, every=every,
-                    rainnote=(" এবং বৃষ্টির সম্ভাবনা নেই" if bn else " and no rain is expected") if wx
+                    rainnote=((" এবং বৃষ্টির সম্ভাবনা নেই" if bn else " and no rain is expected") if not _rain_likely(wx)
+                              else (" (সামান্য বৃষ্টি হতে পারে, ৫ মিমির কম)" if bn else " (only light rain, under 5 mm, is forecast)")) if wx
                     else (" (এখন আবহাওয়ার তথ্য নেই, তাই বৃষ্টি ধরা হয়নি)" if bn else " (no weather data right now, so rain is not considered)"))
         elif dap is not None and dap >= 0:
             add("irrigate_never")

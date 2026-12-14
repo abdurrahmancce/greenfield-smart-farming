@@ -197,6 +197,9 @@ _ENTRIES = [
     _r("2026-12-14", "fix", "Farm map places pins more reliably",
        "District centres are built in, found places are remembered on the device, and a failed lookup is retried. "
        "Farms that still cannot be placed are counted under the map."),
+    _r("2026-12-14", "fix", "Spray and irrigation messages agree",
+       "A farm could be told rain was likely (so do not spray) and also that no rain was expected (so irrigate). "
+       "Both now use the same rain test. The disease page footer no longer mentions a percentage."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

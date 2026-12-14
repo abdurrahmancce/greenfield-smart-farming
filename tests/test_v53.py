@@ -32,5 +32,5 @@ def test_map_has_builtin_places_and_cache():
 
 
 def test_changelog_has_v53_entries():
-    last = [r["title"] for r in C.RELEASES[-3:]]
+    last = [r["title"] for r in C.RELEASES]
     assert "Rice fertilizer dose now has a named source" in last and "Farm map places pins more reliably" in last
