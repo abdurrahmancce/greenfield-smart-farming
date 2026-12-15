@@ -200,6 +200,9 @@
 @media(max-width:768px){div[style*="grid-template-columns:1fr 1.4fr"]{grid-template-columns:1fr!important}}
 </style>
 <script nonce="{{ csp_nonce }}">
+/* Certainty is shown as a level only: a model's own percentage looks precise but is not (field tests are far below lab figures).
+   Defined at the top level because both the symptom checker and the photo diagnosis use it. */
+const LVL=c=>{const bn=document.documentElement.lang==='bn';return c>=70?{t:bn?'উচ্চ':'High',c:'#2e7d32'}:c>=55?{t:bn?'মাঝারি':'Medium',c:'#f9a825'}:{t:bn?'কম':'Low',c:'#c62828'}};
 function addSymptom(text){const ta=document.getElementById('symptoms');ta.value=ta.value?ta.value+', '+text:text;ta.focus()}
 document.getElementById('farmLink')?.addEventListener('change',function(){const crop=this.options[this.selectedIndex]?.dataset.crop;if(crop){const sel=document.getElementById('cropType');for(let o of sel.options)if(o.value===crop.toLowerCase()){sel.value=o.value;break}}});
 document.getElementById('diseaseForm').addEventListener('submit',async function(e){
@@ -239,8 +242,6 @@ function resetForm(){document.getElementById('symptoms').value='';document.getEl
 (function(){
   const BN=document.documentElement.lang==='bn';
   const T=(en,bn)=>BN?bn:en;
-  /* Certainty is shown as a level only: a model's own percentage looks precise but is not (field tests are far below lab figures). */
-  const LVL=c=>c>=70?{t:T('High','উচ্চ'),c:'#2e7d32'}:c>=55?{t:T('Medium','মাঝারি'),c:'#f9a825'}:{t:T('Low','কম'),c:'#c62828'};
   const $=id=>document.getElementById(id);
   const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
   const MAX_PHOTOS=3;

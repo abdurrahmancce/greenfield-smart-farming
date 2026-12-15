@@ -36,3 +36,14 @@ def test_disease_page_lists_the_users_farms_for_linking():
     c, fid = _user("v54b@x.co")
     html = c.get("/disease").data.decode()
     assert 'id="farmLink"' in html
+
+
+def test_disease_level_helper_is_defined_where_both_scripts_can_use_it():
+    """v53 bug: LVL lived inside the photo-diagnosis closure, so the symptom checker threw 'LVL is not defined'."""
+    c, _ = _user("v54c@x.co")
+    html = c.get("/disease").data.decode()
+    first_use = html.index("LVL(")
+    definition = html.index("const LVL=")
+    assert definition < first_use
+    assert html.count("const LVL=") == 1
+    assert html.index("function addSymptom") > definition          # top-level script, not inside the (function(){...})() closure

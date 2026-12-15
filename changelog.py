@@ -200,6 +200,9 @@ _ENTRIES = [
     _r("2026-12-14", "fix", "Spray and irrigation messages agree",
        "A farm could be told rain was likely (so do not spray) and also that no rain was expected (so irrigate). "
        "Both now use the same rain test. The disease page footer no longer mentions a percentage."),
+    _r("2026-12-14", "fix", "Symptom checker works again",
+       "The previous update broke the keyword symptom checker with an 'LVL is not defined' error. It now shows "
+       "High, Medium or Low again, in English and Bangla, and a test guards against the same slip."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.
