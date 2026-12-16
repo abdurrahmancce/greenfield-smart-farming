@@ -180,6 +180,8 @@ BN = {
     "Describe symptoms and click": "লক্ষণ লিখে ক্লিক করুন",
     "Analyzing symptoms...": "লক্ষণ বিশ্লেষণ করা হচ্ছে...",
     "Confidence": "নিশ্চয়তা",
+    "Keyword match": "কীওয়ার্ড মিলের মাত্রা",
+    "Follow the product label for the dose and waiting period, and check with your upazila agriculture officer before spraying.": "মাত্রা ও অপেক্ষার সময়ের জন্য পণ্যের লেবেল মানুন, আর স্প্রে করার আগে উপজেলা কৃষি অফিসারের সাথে কথা বলুন।",
     "Matched symptoms:": "মিলে যাওয়া লক্ষণ:",
     "Treatment": "চিকিৎসা",
     "Prevention": "প্রতিরোধ",

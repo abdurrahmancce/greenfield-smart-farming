@@ -47,3 +47,12 @@ def test_disease_level_helper_is_defined_where_both_scripts_can_use_it():
     assert definition < first_use
     assert html.count("const LVL=") == 1
     assert html.index("function addSymptom") > definition          # top-level script, not inside the (function(){...})() closure
+
+
+def test_keyword_result_is_labelled_as_a_keyword_match_with_a_label_reminder():
+    c, _ = _user("v54d@x.co")
+    html = c.get("/disease").data.decode()
+    assert ">Keyword match<" in html and ">Confidence<" not in html
+    assert "Follow the product label for the dose" in html
+    bn = c.get("/set-language/bn", follow_redirects=True).data.decode()
+    assert "কীওয়ার্ড মিলের মাত্রা" in c.get("/disease").data.decode()

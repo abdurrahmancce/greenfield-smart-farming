@@ -203,6 +203,9 @@ _ENTRIES = [
     _r("2026-12-14", "fix", "Symptom checker works again",
        "The previous update broke the keyword symptom checker with an 'LVL is not defined' error. It now shows "
        "High, Medium or Low again, in English and Bangla, and a test guards against the same slip."),
+    _r("2026-12-15", "fix", "Clearer symptom checker result",
+       "The keyword result is now labelled Keyword match instead of Confidence, since it only shows how many symptoms "
+       "matched, and its treatment advice reminds you to follow the product label and ask the local agriculture officer."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.
