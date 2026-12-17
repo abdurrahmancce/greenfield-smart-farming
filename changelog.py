@@ -212,6 +212,8 @@ _ENTRIES = [
     _r("2026-12-16", "fix", "Database tables are closed to Supabase's public API",
        "Row-level security is now switched on for every table each time the app starts, so a table added later is "
        "covered too. The app itself is unaffected."),
+    _r("2026-12-17", "feature", "Poultry: batches, daily records, vaccines, costs and profit",
+       "A new Poultry page for chickens and ducks. Add a batch, then write down deaths, feed and eggs each day, costs and sales, vaccines with a reminder date, and sample weights. The app adds it up: birds alive, death rate, feed per bird, eggs, profit or loss, and the price the unsold birds must bring to cover the cost. CSV download included. It is a record book: it gives no vaccine schedule or medical advice."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

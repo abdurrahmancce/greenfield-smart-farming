@@ -392,6 +392,64 @@ def init_db():
             feature    TEXT    NOT NULL,
             UNIQUE (user_id, day, feature)
         );
+        CREATE TABLE IF NOT EXISTS poultry_batches (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id       INTEGER NOT NULL,
+            name          TEXT    NOT NULL,
+            kind          TEXT    NOT NULL DEFAULT 'broiler',
+            start_date    TEXT    NOT NULL,
+            initial_count INTEGER NOT NULL DEFAULT 0,
+            chick_cost    REAL    NOT NULL DEFAULT 0,
+            status        TEXT    NOT NULL DEFAULT 'open',
+            closed_date   TEXT    DEFAULT '',
+            notes         TEXT    DEFAULT '',
+            created_at    TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS poultry_logs (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            batch_id   INTEGER NOT NULL,
+            log_date   TEXT    NOT NULL,
+            deaths     INTEGER NOT NULL DEFAULT 0,
+            feed_kg    REAL    NOT NULL DEFAULT 0,
+            eggs       INTEGER NOT NULL DEFAULT 0,
+            note       TEXT    DEFAULT '',
+            created_at TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS poultry_health (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            batch_id   INTEGER NOT NULL,
+            rec_date   TEXT    NOT NULL,
+            kind       TEXT    NOT NULL DEFAULT 'vaccine',
+            name       TEXT    NOT NULL DEFAULT '',
+            cost       REAL    NOT NULL DEFAULT 0,
+            next_due   TEXT    DEFAULT '',
+            done       INTEGER NOT NULL DEFAULT 0,
+            note       TEXT    DEFAULT '',
+            created_at TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS poultry_weights (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            batch_id   INTEGER NOT NULL,
+            rec_date   TEXT    NOT NULL,
+            sample_n   INTEGER NOT NULL DEFAULT 0,
+            avg_g      REAL    NOT NULL DEFAULT 0,
+            created_at TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS poultry_money (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            batch_id   INTEGER NOT NULL,
+            rec_date   TEXT    NOT NULL,
+            type       TEXT    NOT NULL DEFAULT 'expense',
+            category   TEXT    NOT NULL DEFAULT 'other',
+            qty        REAL    NOT NULL DEFAULT 0,
+            amount     REAL    NOT NULL DEFAULT 0,
+            note       TEXT    DEFAULT '',
+            created_at TEXT    DEFAULT (datetime('now'))
+        );
         CREATE TABLE IF NOT EXISTS activity_log (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             action     TEXT    NOT NULL,
@@ -1029,7 +1087,8 @@ def delete_user_data(conn, uid):
     u = conn.execute("SELECT email FROM users WHERE id=?", (uid,)).fetchone()
     for t in ("expense_log", "irrigation_log", "crop_growth", "crop_notes", "disease_scans",
               "fertilizer_history", "push_log", "push_subs", "password_resets", "price_history", "offline_sync",
-              "sensor_readings", "sensor_devices", "forecast_inputs", "login_events", "usage_daily"):
+              "sensor_readings", "sensor_devices", "forecast_inputs", "login_events", "usage_daily",
+              "poultry_logs", "poultry_health", "poultry_money", "poultry_weights", "poultry_batches"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
         conn.execute("DELETE FROM activity_log WHERE detail LIKE ?", ("%" + u["email"] + "%",))
@@ -3135,7 +3194,7 @@ USAGE_PAGES = {
     "/irrigation": "Irrigation log", "/expenses": "Expense tracker", "/sensors": "Soil sensors", "/market": "Market prices",
     "/calendar": "Crop calendar", "/forecast": "Forecast", "/planner": "Plan before planting", "/weather": "Weather",
     "/analytics": "Analytics", "/fertilizer": "Fertilizer calculator", "/disease": "Disease detector",
-    "/report": "Farm report", "/updates": "What's new",
+    "/report": "Farm report", "/updates": "What's new", "/poultry": "Poultry",
 }
 _USAGE_SEEN = set()          # (user, day, page) already stored by this worker, so a page view costs no database write
 
@@ -3850,6 +3909,8 @@ from routes.growth import bp as _growth_bp          # noqa: E402
 from routes.irrigation import bp as _irrigation_bp  # noqa: E402
 app.register_blueprint(_growth_bp)
 app.register_blueprint(_irrigation_bp)
+from routes.poultry import bp as _poultry_bp      # noqa: E402
+app.register_blueprint(_poultry_bp)
 
 
 # ── Entry ─────────────────────────────────────────────────────────

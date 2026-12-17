@@ -1,4 +1,4 @@
-/* GreenField Service Worker v11
+/* GreenField Service Worker v12
  *
  * Served from /sw.js (site root) so it really controls every page.
  *  - Pages: network first, but if the server is slow (Render free tier waking up)
@@ -11,14 +11,14 @@
  *  - The app asks us to save the main pages in the background while online ('warm'), so they open offline
  *    even if the farmer never visited them.
  */
-const VERSION = 'v11';
+const VERSION = 'v12';
 const STATIC = 'gf-static-' + VERSION;
 const PAGES = 'gf-pages-' + VERSION;
 const SLOW_MS = 3500;               // after this, prefer the saved copy of a page (if it is under 12 h old)
 const FRESH_MS = 12 * 3600 * 1000;  // a copy younger than this may replace a slow network
 const MAX_OFFLINE_MS = 30 * 24 * 3600 * 1000;   // a copy is kept this long for use when there is no network at all
 const WARM_OK = ['/dashboard','/farms','/notes','/growth','/irrigation','/expenses','/market','/calendar','/forecast',
-                 '/planner','/weather','/analytics','/disease','/fertilizer','/updates'];
+                 '/planner','/weather','/analytics','/disease','/fertilizer','/poultry','/updates'];
 const bc = ('BroadcastChannel' in self) ? new BroadcastChannel('gf-sw') : null;
 
 const PRECACHE = [

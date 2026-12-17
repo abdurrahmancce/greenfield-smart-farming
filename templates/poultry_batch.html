@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% macro taka(v) %}৳{{ '{:,.0f}'.format(v) }}{% endmacro %}
+{% macro del_btn(kind, rid) %}
+<form method="POST" action="{{ url_for('poultry.delete_row', bid=b.id, kind=kind, rid=rid) }}" data-confirm="{{ T('Delete this record?', 'এই রেকর্ড মুছবেন?') }}" style="display:inline">
+  <button class="pb-x" type="submit" title="{{ T('Delete', 'মুছুন') }}" aria-label="{{ T('Delete', 'মুছুন') }}"><i class="fas fa-trash"></i></button>
+</form>
+{% endmacro %}
+{% block title %}{{ b.name }}{% endblock %}
+{% block page_title %}🐔 {{ b.name }}{% endblock %}
+{% block page_sub %}{{ label(kind_label, b.kind, is_bn) }} · {{ T('started', 'শুরু') }} {{ b.start_date }}{% endblock %}
+
+{% block head %}
+<style>
+.pb-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.pb-tabs a{padding:8px 14px;border-radius:99px;border:1px solid var(--border);color:var(--muted);text-decoration:none;font-size:13.5px;font-weight:600;background:var(--bg-card)}
+.pb-tabs a.on{background:var(--p-light);border-color:var(--p-light);color:#fff}
+.pb-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.pb-tile{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.pb-tile b{display:block;font-size:20px;line-height:1.25}
+.pb-tile span{font-size:12px;color:var(--muted)}
+.pb-two{display:grid;grid-template-columns:360px minmax(0,1fr);gap:18px;align-items:start}
+.pb-twin{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+@media(max-width:900px){.pb-two,.pb-twin{grid-template-columns:1fr}}
+.pb-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.pb-table th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--border)}
+.pb-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+.pb-wrap{overflow-x:auto}
+.pb-x{background:none;border:none;color:#E53935;cursor:pointer;padding:4px 6px}
+.pb-gain{color:#43A047}.pb-loss{color:#E53935}
+.pb-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
+.pb-due{border-left:4px solid #FB8C00;background:rgba(251,140,0,.12);border-radius:8px;padding:10px 14px;margin-bottom:8px;font-size:13.5px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.pb-due.overdue{border-left-color:#E53935;background:rgba(229,57,53,.12)}
+.pb-warn{border-left:4px solid #E53935;background:rgba(229,57,53,.12);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13.5px}
+.pb-bar{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:13.5px}
+.pb-mini{font-size:12px;padding:5px 11px}
+.pb-ghost{background:var(--bg-card)!important;border:1px solid var(--border)!important;color:var(--text);text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.pb-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+</style>
+{% endblock %}
+
+{% block content %}
+<p style="margin:0 0 12px"><a href="{{ url_for('poultry.poultry_page') }}" style="color:var(--p-light);text-decoration:none;font-size:13.5px">← {{ T('All batches', 'সব ব্যাচ') }}</a>
+  {% if b.status == 'closed' %}<span class="pl-pill" style="margin-left:8px;font-size:11px;border:1px solid var(--border);border-radius:99px;padding:2px 9px;color:var(--muted)">{{ T('Closed', 'বন্ধ') }} {{ b.closed_date }}</span>{% endif %}</p>
+
+{% if due %}
+{% for h, st, d in due %}
+<div class="pb-due {{ 'overdue' if st=='overdue' else '' }}">
+  <span><strong>{{ label(health_label, h.kind, is_bn) }}: {{ h.name }}</strong> —
+    {% if st=='overdue' %}{{ T('overdue by %d day(s)' % (-d), '%d দিন দেরি হয়েছে' % (-d)) }}
+    {% elif st=='today' %}{{ T('due today', 'আজ দেওয়ার কথা') }}
+    {% else %}{{ T('due in %d day(s)' % d, '%d দিন পরে' % d) }}{% endif %} ({{ h.next_due }})</span>
+  <form method="POST" action="{{ url_for('poultry.health_done', bid=b.id, rid=h.id) }}"><input type="hidden" name="tab" value="{{ tab }}">
+    <button class="btn btn-primary pb-mini" type="submit"><i class="fas fa-check"></i> {{ T('Mark done', 'হয়েছে') }}</button></form>
+</div>
+{% endfor %}
+{% endif %}
+
+{% if s.counts_off %}
+<div class="pb-warn">{{ T('The numbers do not add up: deaths plus birds sold are more than the birds you started with. Check the count at the top of the Overview tab or delete a wrong record.', 'হিসাব মিলছে না: মৃত্যু আর বিক্রি মিলিয়ে শুরুর পাখির চেয়ে বেশি। ওভারভিউয়ের সংখ্যা ঠিক করুন বা ভুল রেকর্ড মুছুন।') }}</div>
+{% endif %}
+
+<nav class="pb-tabs" aria-label="{{ T('Sections', 'বিভাগ') }}">
+  {% set names = {'overview': T('Overview','সারসংক্ষেপ'), 'daily': T('Daily log','দৈনিক হিসাব'), 'money': T('Costs & sales','খরচ ও বিক্রি'), 'health': T('Vaccines & health','টিকা ও স্বাস্থ্য'), 'weights': T('Weights','ওজন')} %}
+  {% for t in tabs %}<a class="{{ 'on' if t==tab else '' }}" href="{{ url_for('poultry.batch_page', bid=b.id, tab=t) }}">{{ names[t] }}</a>{% endfor %}
+</nav>
+
+{# ─────────── OVERVIEW ─────────── #}
+{% if tab == 'overview' %}
+<div class="pb-tiles">
+  <div class="pb-tile"><b>{{ s.age_days }}</b><span>{{ T('days old', 'দিন বয়স') }}</span></div>
+  <div class="pb-tile"><b>{{ s.alive if s.alive >= 0 else '?' }} <small style="font-size:13px;color:var(--muted)">/ {{ s.initial }}</small></b><span>{{ T('birds alive / started', 'জীবিত / শুরুতে') }}</span></div>
+  <div class="pb-tile"><b>{{ s.mortality_pct if s.mortality_pct is not none else '—' }}%</b><span>{{ T('deaths (%d)' % s.deaths, 'মৃত্যু (%d টি)' % s.deaths) }}</span></div>
+  <div class="pb-tile"><b>{{ s.feed_kg }} kg</b><span>{{ T('feed used', 'খাবার খরচ') }}{% if s.feed_g_per_bird_day is not none %} · {{ s.feed_g_per_bird_day }} g/{{ T('bird/day', 'পাখি/দিন') }}{% endif %}</span></div>
+  {% if egg_ok %}
+  <div class="pb-tile"><b>{{ s.eggs }}</b><span>{{ T('eggs collected', 'ডিম পাওয়া গেছে') }}</span></div>
+  <div class="pb-tile"><b>{{ (s.hen_day_pct ~ '%') if s.hen_day_pct is not none else '—' }}</b><span>{{ T('eggs per 100 birds per day', 'প্রতি ১০০ পাখিতে দৈনিক ডিম') }}</span></div>
+  <div class="pb-tile"><b>{{ ('৳' ~ s.cost_per_egg) if s.cost_per_egg is not none else '—' }}</b><span>{{ T('total cost per egg', 'ডিম প্রতি মোট খরচ') }}</span></div>
+  {% else %}
+  <div class="pb-tile"><b>{{ (s.latest_weight_g|int ~ ' g') if s.latest_weight_g else '—' }}</b><span>{{ T('latest average weight', 'সর্বশেষ গড় ওজন') }}</span></div>
+  <div class="pb-tile"><b>{{ s.fcr if s.fcr is not none else '—' }}</b><span>{{ T('feed per kg of bird (estimate)', 'খাবার প্রতি কেজি মাংস (আন্দাজ)') }}</span></div>
+  {% endif %}
+  <div class="pb-tile"><b>{{ taka(s.cost_per_bird) if s.cost_per_bird is not none else '—' }}</b><span>{{ T('total cost per bird started', 'শুরুর পাখি প্রতি মোট খরচ') }}</span></div>
+</div>
+
+<div class="pb-twin">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-scale-balanced"></i> {{ T('Profit or loss', 'লাভ বা ক্ষতি') }}{{ '' if s.closed else T(' so far', ' (এখন পর্যন্ত)') }}</h3></div>
+    <div class="card-body">
+      <div class="pb-bar"><span>{{ T('Total income', 'মোট আয়') }}</span><strong>{{ taka(s.revenue) }}</strong></div>
+      <div class="pb-bar"><span>{{ T('Total cost', 'মোট খরচ') }}</span><strong>{{ taka(s.total_cost) }}</strong></div>
+      <div class="pb-bar" style="border-bottom:none;font-size:16px"><span><strong>{{ T('Profit / loss', 'লাভ / ক্ষতি') }}</strong></span>
+        <strong class="{{ 'pb-gain' if s.profit >= 0 else 'pb-loss' }}">{{ '+' if s.profit > 0 else '' }}{{ taka(s.profit) }}</strong></div>
+      {% if s.breakeven_per_bird %}
+      <div class="pb-note">{{ T('To get back all the money spent, the %d birds still unsold must bring about ৳%s each.' % (s.alive, '{:,.0f}'.format(s.breakeven_per_bird)), 'খরচ উঠাতে বাকি %d টি পাখি থেকে গড়ে প্রায় ৳%s করে পেতে হবে।' % (s.alive, '{:,.0f}'.format(s.breakeven_per_bird))) }}</div>
+      {% endif %}
+      <div class="pb-note">{{ T('Only what you have entered is counted. Costs you did not write down (your own labour, a shed you own) make the profit look bigger than it is.', 'শুধু আপনার লেখা হিসাব ধরা হয়। যে খরচ লেখেননি (নিজের শ্রম, নিজের ঘর) তা বাদ গেলে লাভ আসলের চেয়ে বেশি দেখাবে।') }}</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-receipt"></i> {{ T('Where the money went', 'টাকা কোথায় গেছে') }}</h3></div>
+    <div class="card-body">
+      <div class="pb-bar"><span>{{ T('Chicks', 'বাচ্চা') }}</span><span>{{ taka(s.chicks_total) }}</span></div>
+      {% for c in exp_cats %}{% if s.by_cat[c] %}<div class="pb-bar"><span>{{ label(exp_label, c, is_bn) }}</span><span>{{ taka(s.by_cat[c]) }}</span></div>{% endif %}{% endfor %}
+      {% if s.health_cost %}<div class="pb-bar"><span>{{ T('Vaccines & health', 'টিকা ও স্বাস্থ্য') }}</span><span>{{ taka(s.health_cost) }}</span></div>{% endif %}
+      <div class="pb-bar" style="border-bottom:none"><span><strong>{{ T('Total', 'মোট') }}</strong></span><strong>{{ taka(s.total_cost) }}</strong></div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:18px">
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-gear"></i> {{ T('Batch details', 'ব্যাচের তথ্য') }}</h3></div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('poultry.edit_batch', bid=b.id) }}">
+      <div class="form-row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px">
+        <div class="form-group"><label class="form-label">{{ T('Name', 'নাম') }}</label><input class="form-control" name="name" value="{{ b.name }}" maxlength="60" required></div>
+        <div class="form-group"><label class="form-label">{{ T('Type', 'ধরন') }}</label>
+          <select class="form-control" name="kind">{% for k in kinds %}<option value="{{ k }}" {{ 'selected' if k==b.kind }}>{{ label(kind_label, k, is_bn) }}</option>{% endfor %}</select></div>
+        <div class="form-group"><label class="form-label">{{ T('Chicks arrived', 'বাচ্চা এসেছে') }}</label><input type="date" class="form-control" name="start_date" value="{{ b.start_date }}"></div>
+        <div class="form-group"><label class="form-label">{{ T('Birds started', 'শুরুর পাখি') }}</label><input type="number" class="form-control" name="count" value="{{ b.initial_count }}" min="1"></div>
+        <div class="form-group"><label class="form-label">{{ T('Price of one chick (৳)', 'একটা বাচ্চার দাম (৳)') }}</label><input type="number" step="0.01" class="form-control" name="chick_price" value="{{ b.chick_cost }}" min="0"></div>
+        <div class="form-group"><label class="form-label">{{ T('Note', 'নোট') }}</label><input class="form-control" name="notes" value="{{ b.notes }}" maxlength="300"></div>
+      </div>
+      <button class="btn btn-primary" type="submit"><i class="fas fa-check"></i> {{ T('Save changes', 'পরিবর্তন সংরক্ষণ') }}</button>
+    </form>
+    <div class="pb-actions">
+      {% if b.status == 'open' %}
+      <form method="POST" action="{{ url_for('poultry.close_batch', bid=b.id) }}" data-confirm="{{ T('Close this batch? You can reopen it later.', 'ব্যাচ বন্ধ করবেন? পরে আবার খুলতে পারবেন।') }}"><input type="hidden" name="closed_date" value="{{ today }}">
+        <button class="btn pb-ghost" type="submit"><i class="fas fa-flag-checkered"></i> {{ T('Close batch (all birds sold)', 'ব্যাচ বন্ধ করুন (সব পাখি বিক্রি)') }}</button></form>
+      {% else %}
+      <form method="POST" action="{{ url_for('poultry.reopen_batch', bid=b.id) }}"><button class="btn pb-ghost" type="submit"><i class="fas fa-rotate-left"></i> {{ T('Reopen', 'আবার খুলুন') }}</button></form>
+      {% endif %}
+      <a class="btn pb-ghost" href="{{ url_for('poultry.export_csv', bid=b.id) }}"><i class="fas fa-file-csv"></i> {{ T('Download CSV', 'CSV ডাউনলোড') }}</a>
+      <form method="POST" action="{{ url_for('poultry.delete_batch', bid=b.id) }}" data-confirm="{{ T('Delete this batch and ALL its records? This cannot be undone.', 'এই ব্যাচ ও এর সব রেকর্ড মুছবেন? আর ফেরানো যাবে না।') }}">
+        <button class="btn pb-ghost" type="submit" style="color:#E53935"><i class="fas fa-trash"></i> {{ T('Delete batch', 'ব্যাচ মুছুন') }}</button></form>
+    </div>
+  </div>
+</div>
+
+{# ─────────── DAILY ─────────── #}
+{% elif tab == 'daily' %}
+<div class="pb-two">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-pen"></i> {{ T('Today\'s record', 'আজকের হিসাব') }}</h3></div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('poultry.add_log', bid=b.id) }}">
+        <div class="form-group"><label class="form-label">{{ T('Date', 'তারিখ') }}</label><input type="date" class="form-control" name="log_date" value="{{ today }}" max="{{ today }}" required></div>
+        <div class="form-group"><label class="form-label">{{ T('Birds that died', 'যতটা পাখি মারা গেছে') }}</label><input type="number" class="form-control" name="deaths" min="0" value="0" inputmode="numeric"></div>
+        <div class="form-group"><label class="form-label">{{ T('Feed given (kg)', 'খাবার দিয়েছেন (কেজি)') }}</label><input type="number" class="form-control" name="feed_kg" min="0" step="0.01" value="0" inputmode="decimal"></div>
+        {% if egg_ok %}<div class="form-group"><label class="form-label">{{ T('Eggs collected', 'ডিম পেয়েছেন') }}</label><input type="number" class="form-control" name="eggs" min="0" value="0" inputmode="numeric"></div>{% endif %}
+        <div class="form-group"><label class="form-label">{{ T('Note (optional)', 'নোট (ঐচ্ছিক)') }}</label><input class="form-control" name="note" maxlength="200" placeholder="{{ T('e.g. hot day, less feed eaten', 'যেমন: গরম, খাবার কম খেয়েছে') }}"></div>
+        <button class="btn btn-primary" type="submit" style="width:100%"><i class="fas fa-check"></i> {{ T('Save', 'সংরক্ষণ') }}</button>
+      </form>
+      <div class="pb-note">{{ T('Enter feed you gave, not feed you bought: purchases go under Costs & sales. Several entries on one day are added together.', 'যে খাবার দিয়েছেন তা লিখুন, কেনা খাবার নয়: কেনার খরচ "খরচ ও বিক্রি"তে যাবে। একদিনে কয়েকটা এন্ট্রি যোগ হয়ে যাবে।') }}</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-list"></i> {{ T('Records', 'রেকর্ড') }} ({{ n_logs }})</h3></div>
+    <div class="card-body pb-wrap">
+      {% if logs %}
+      <table class="pb-table"><thead><tr><th>{{ T('Date', 'তারিখ') }}</th><th>{{ T('Deaths', 'মৃত্যু') }}</th><th>{{ T('Feed kg', 'খাবার কেজি') }}</th>{% if egg_ok %}<th>{{ T('Eggs', 'ডিম') }}</th>{% endif %}<th>{{ T('Note', 'নোট') }}</th><th></th></tr></thead><tbody>
+        {% for r in logs %}<tr><td>{{ r.log_date }}</td><td>{{ r.deaths }}</td><td>{{ r.feed_kg }}</td>{% if egg_ok %}<td>{{ r.eggs }}</td>{% endif %}<td>{{ r.note }}</td><td>{{ del_btn('log', r.id) }}</td></tr>{% endfor %}
+      </tbody></table>
+      {% if n_logs > logs|length %}<div class="pb-note">{{ T('Showing the latest %d. Totals above include all.' % logs|length, 'সর্বশেষ %d টি দেখানো হচ্ছে। মোটের হিসাবে সবই ধরা আছে।' % logs|length) }}</div>{% endif %}
+      {% else %}<p style="color:var(--muted);margin:6px 0">{{ T('Nothing yet. Add the first day on the left.', 'এখনো কিছু নেই। বামে প্রথম দিনের হিসাব যোগ করুন।') }}</p>{% endif %}
+    </div>
+  </div>
+</div>
+
+{# ─────────── MONEY ─────────── #}
+{% elif tab == 'money' %}
+<div class="pb-twin">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-arrow-up" style="color:#E53935"></i> {{ T('Add a cost', 'খরচ যোগ করুন') }}</h3></div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('poultry.add_money', bid=b.id) }}"><input type="hidden" name="type" value="expense">
+        <div class="form-group"><label class="form-label">{{ T('Date', 'তারিখ') }}</label><input type="date" class="form-control" name="rec_date" value="{{ today }}" max="{{ today }}" required></div>
+        <div class="form-group"><label class="form-label">{{ T('What for', 'কীসের খরচ') }}</label>
+          <select class="form-control" name="category">{% for c in exp_cats %}<option value="{{ c }}">{{ label(exp_label, c, is_bn) }}</option>{% endfor %}</select></div>
+        <div class="form-group"><label class="form-label">{{ T('Amount paid (৳)', 'কত টাকা (৳)') }}</label><input type="number" class="form-control" name="amount" min="0.01" step="0.01" required inputmode="decimal"></div>
+        <div class="form-group"><label class="form-label">{{ T('Quantity (optional, e.g. kg of feed)', 'পরিমাণ (ঐচ্ছিক, যেমন খাবার কেজি)') }}</label><input type="number" class="form-control" name="qty" min="0" step="0.01" inputmode="decimal"></div>
+        <div class="form-group"><label class="form-label">{{ T('Note (optional)', 'নোট (ঐচ্ছিক)') }}</label><input class="form-control" name="note" maxlength="200"></div>
+        <button class="btn btn-primary" type="submit" style="width:100%">{{ T('Save cost', 'খরচ সংরক্ষণ') }}</button>
+      </form>
+      <div class="pb-note">{{ T('Chick price is already counted from the batch details. Vaccine and vet costs go in the Vaccines & health tab, so they are not counted twice.', 'বাচ্চার দাম ব্যাচের তথ্য থেকে ধরা আছে। টিকা ও ডাক্তারের খরচ "টিকা ও স্বাস্থ্য" ট্যাবে লিখুন, যাতে দুইবার না ধরা পড়ে।') }}</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-arrow-down" style="color:#43A047"></i> {{ T('Add a sale / income', 'বিক্রি / আয় যোগ করুন') }}</h3></div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('poultry.add_money', bid=b.id) }}"><input type="hidden" name="type" value="income">
+        <div class="form-group"><label class="form-label">{{ T('Date', 'তারিখ') }}</label><input type="date" class="form-control" name="rec_date" value="{{ today }}" max="{{ today }}" required></div>
+        <div class="form-group"><label class="form-label">{{ T('What was sold', 'কী বিক্রি') }}</label>
+          <select class="form-control" name="category">{% for c in inc_cats if (c != 'eggs' or egg_ok) %}<option value="{{ c }}">{{ label(inc_label, c, is_bn) }}</option>{% endfor %}</select></div>
+        <div class="form-group"><label class="form-label">{{ T('Total money received (৳)', 'মোট কত টাকা পেয়েছেন (৳)') }}</label><input type="number" class="form-control" name="amount" min="0.01" step="0.01" required inputmode="decimal"></div>
+        <div class="form-group"><label class="form-label">{{ T('How many (birds or eggs)', 'কতটা (পাখি বা ডিম)') }}</label><input type="number" class="form-control" name="qty" min="0" step="1" inputmode="numeric"></div>
+        <div class="form-group"><label class="form-label">{{ T('Note (optional)', 'নোট (ঐচ্ছিক)') }}</label><input class="form-control" name="note" maxlength="200" placeholder="{{ T('e.g. buyer name, price per kg', 'যেমন: ক্রেতার নাম, কেজি দর') }}"></div>
+        <button class="btn btn-primary" type="submit" style="width:100%">{{ T('Save sale', 'বিক্রি সংরক্ষণ') }}</button>
+      </form>
+      <div class="pb-note">{{ T('For birds sold the number is required: it reduces the birds alive.', 'পাখি বিক্রির সংখ্যা অবশ্যই লিখুন: এতে জীবিত পাখি কমে যায়।') }}</div>
+    </div>
+  </div>
+</div>
+<div class="card" style="margin-top:18px">
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-list"></i> {{ T('All costs and sales', 'সব খরচ ও বিক্রি') }} ({{ n_money }})</h3></div>
+  <div class="card-body pb-wrap">
+    {% if money %}
+    <table class="pb-table"><thead><tr><th>{{ T('Date', 'তারিখ') }}</th><th>{{ T('Kind', 'ধরন') }}</th><th>{{ T('Qty', 'পরিমাণ') }}</th><th>{{ T('Amount', 'টাকা') }}</th><th>{{ T('Note', 'নোট') }}</th><th></th></tr></thead><tbody>
+      {% for r in money %}<tr><td>{{ r.rec_date }}</td>
+        <td>{% if r.type == 'expense' %}<span class="pb-loss">−</span> {{ label(exp_label, r.category, is_bn) }}{% else %}<span class="pb-gain">+</span> {{ label(inc_label, r.category, is_bn) }}{% endif %}</td>
+        <td>{{ ('%g' % r.qty) if r.qty else '' }}</td><td>{{ taka(r.amount) }}</td><td>{{ r.note }}</td><td>{{ del_btn('money', r.id) }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% else %}<p style="color:var(--muted);margin:6px 0">{{ T('Nothing yet.', 'এখনো কিছু নেই।') }}</p>{% endif %}
+  </div>
+</div>
+
+{# ─────────── HEALTH ─────────── #}
+{% elif tab == 'health' %}
+<div class="pb-two">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-syringe"></i> {{ T('Add a record', 'রেকর্ড যোগ করুন') }}</h3></div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('poultry.add_health', bid=b.id) }}">
+        <div class="form-group"><label class="form-label">{{ T('Kind', 'ধরন') }}</label>
+          <select class="form-control" name="kind">{% for k in health_kinds %}<option value="{{ k }}">{{ label(health_label, k, is_bn) }}</option>{% endfor %}</select></div>
+        <div class="form-group"><label class="form-label">{{ T('Name (as written on the packet)', 'নাম (প্যাকেটে যেমন লেখা)') }}</label><input class="form-control" name="name" maxlength="80" required></div>
+        <div class="form-group"><label class="form-label">{{ T('Date given', 'যেদিন দিয়েছেন') }}</label><input type="date" class="form-control" name="rec_date" value="{{ today }}" max="{{ today }}" required></div>
+        <div class="form-group"><label class="form-label">{{ T('Cost (৳, optional)', 'খরচ (৳, ঐচ্ছিক)') }}</label><input type="number" class="form-control" name="cost" min="0" step="0.01" value="0" inputmode="decimal"></div>
+        <div class="form-group"><label class="form-label">{{ T('Next due (optional, for a reminder)', 'পরেরবার কবে (ঐচ্ছিক, রিমাইন্ডারের জন্য)') }}</label><input type="date" class="form-control" name="next_due"></div>
+        <div class="form-group"><label class="form-label">{{ T('Note (optional)', 'নোট (ঐচ্ছিক)') }}</label><input class="form-control" name="note" maxlength="200" placeholder="{{ T('e.g. batch no., who gave it', 'যেমন: ব্যাচ নম্বর, কে দিয়েছে') }}"></div>
+        <button class="btn btn-primary" type="submit" style="width:100%">{{ T('Save', 'সংরক্ষণ') }}</button>
+      </form>
+      <div class="pb-note">{{ T('This is a record book and reminder, not medical advice. The app does not know which vaccine or dose your birds need. Ask your vet or the upazila livestock office, and follow the label.', 'এটা শুধু হিসাবের খাতা ও রিমাইন্ডার, চিকিৎসার পরামর্শ নয়। কোন টিকা বা কত মাত্রা লাগবে অ্যাপ তা জানে না। পশুচিকিৎসক বা উপজেলা প্রাণিসম্পদ অফিসকে জিজ্ঞেস করুন এবং লেবেল মেনে চলুন।') }}</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-notes-medical"></i> {{ T('History', 'ইতিহাস') }}</h3></div>
+    <div class="card-body pb-wrap">
+      {% if health %}
+      <table class="pb-table"><thead><tr><th>{{ T('Date', 'তারিখ') }}</th><th>{{ T('What', 'কী') }}</th><th>{{ T('Cost', 'খরচ') }}</th><th>{{ T('Next due', 'পরেরবার') }}</th><th></th></tr></thead><tbody>
+        {% for r in health %}<tr><td>{{ r.rec_date }}</td>
+          <td><strong>{{ r.name }}</strong><br><span style="color:var(--muted);font-size:12px">{{ label(health_label, r.kind, is_bn) }}{{ ' · ' ~ r.note if r.note }}</span></td>
+          <td>{{ taka(r.cost) if r.cost else '' }}</td>
+          <td>{% if r.next_due %}{{ r.next_due }}{% if r.done %} <span class="pb-gain">✓</span>{% endif %}{% endif %}</td>
+          <td>{{ del_btn('health', r.id) }}</td></tr>{% endfor %}
+      </tbody></table>
+      {% else %}<p style="color:var(--muted);margin:6px 0">{{ T('No records yet.', 'এখনো কোনো রেকর্ড নেই।') }}</p>{% endif %}
+    </div>
+  </div>
+</div>
+
+{# ─────────── WEIGHTS ─────────── #}
+{% elif tab == 'weights' %}
+<div class="pb-two">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-weight-scale"></i> {{ T('Weigh a sample', 'নমুনা ওজন') }}</h3></div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('poultry.add_weight', bid=b.id) }}">
+        <div class="form-group"><label class="form-label">{{ T('Date', 'তারিখ') }}</label><input type="date" class="form-control" name="rec_date" value="{{ today }}" max="{{ today }}" required></div>
+        <div class="form-group"><label class="form-label">{{ T('How many birds you weighed', 'কতটা পাখি ওজন করেছেন') }}</label><input type="number" class="form-control" name="sample_n" min="1" required inputmode="numeric"></div>
+        <div class="form-group"><label class="form-label">{{ T('Their average weight (grams)', 'তাদের গড় ওজন (গ্রাম)') }}</label><input type="number" class="form-control" name="avg_g" min="1" step="1" required inputmode="numeric"></div>
+        <button class="btn btn-primary" type="submit" style="width:100%">{{ T('Save', 'সংরক্ষণ') }}</button>
+      </form>
+      <div class="pb-note">{{ T('Weigh about 10 birds picked at random, add up their weights and divide by 10. The more birds, the closer to the truth. The feed-per-kg figure on the Overview is an estimate from the latest sample.', 'এলোমেলোভাবে প্রায় ১০টা পাখি ওজন করে যোগফলকে ১০ দিয়ে ভাগ করুন। যত বেশি পাখি, তত সঠিক। ওভারভিউয়ের "খাবার প্রতি কেজি" সংখ্যাটা সর্বশেষ নমুনা থেকে আন্দাজ করা।') }}</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-list"></i> {{ T('Samples', 'নমুনা') }}</h3></div>
+    <div class="card-body pb-wrap">
+      {% if weights %}
+      <table class="pb-table"><thead><tr><th>{{ T('Date', 'তারিখ') }}</th><th>{{ T('Birds weighed', 'ওজন করা পাখি') }}</th><th>{{ T('Average', 'গড়') }}</th><th></th></tr></thead><tbody>
+        {% for r in weights %}<tr><td>{{ r.rec_date }}</td><td>{{ r.sample_n }}</td><td>{{ '%g' % r.avg_g }} g</td><td>{{ del_btn('weight', r.id) }}</td></tr>{% endfor %}
+      </tbody></table>
+      {% else %}<p style="color:var(--muted);margin:6px 0">{{ T('No samples yet.', 'এখনো কোনো নমুনা নেই।') }}</p>{% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
