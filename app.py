@@ -385,6 +385,13 @@ def init_db():
             label      TEXT    DEFAULT '',
             created_at TEXT    DEFAULT (datetime('now'))
         );
+        CREATE TABLE IF NOT EXISTS usage_daily (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            day        TEXT    NOT NULL,
+            feature    TEXT    NOT NULL,
+            UNIQUE (user_id, day, feature)
+        );
         CREATE TABLE IF NOT EXISTS activity_log (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             action     TEXT    NOT NULL,
@@ -512,11 +519,30 @@ def init_db():
         );
     """)
     migrate_db(conn)          # re-run: adds any column a pre-existing table is missing
+    enable_rls(conn)            # Supabase: keep every table closed to its public Data API (the app connects directly)
     backfill_account_ids(conn)  # every account gets a unique Account ID
     # Google already verified these inboxes, and demo accounts have no real mailbox: they never need our e-mail link.
     conn.execute("UPDATE users SET email_verified=1 WHERE COALESCE(email_verified,0)=0 AND (COALESCE(google_id,'')<>'' OR role='demo')")
     conn.commit()
     conn.close()
+
+
+def enable_rls(conn):
+    """Postgres only. Turns on row-level security for every table in the public schema, so Supabase's public
+    Data API can not read them with the anon key. The app itself connects as the table owner, which is not
+    affected. Runs on every start, so a table added later is covered too. Never stops the app from starting."""
+    if not USE_POSTGRES:
+        return
+    try:
+        conn.execute("DO $$ DECLARE r record; BEGIN FOR r IN SELECT tablename FROM pg_tables WHERE schemaname='public' "
+                     "LOOP EXECUTE 'ALTER TABLE public.' || quote_ident(r.tablename) || ' ENABLE ROW LEVEL SECURITY'; END LOOP; END $$")   # no percent character here: the driver would read it as a placeholder
+        conn.commit()
+    except Exception:
+        _log.warning("could not enable row-level security", exc_info=True)
+        try:
+            conn.rollback()
+        except Exception:
+            pass
 
 
 def log_activity(action, target, detail=""):
@@ -1003,7 +1029,7 @@ def delete_user_data(conn, uid):
     u = conn.execute("SELECT email FROM users WHERE id=?", (uid,)).fetchone()
     for t in ("expense_log", "irrigation_log", "crop_growth", "crop_notes", "disease_scans",
               "fertilizer_history", "push_log", "push_subs", "password_resets", "price_history", "offline_sync",
-              "sensor_readings", "sensor_devices", "forecast_inputs", "login_events"):
+              "sensor_readings", "sensor_devices", "forecast_inputs", "login_events", "usage_daily"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
         conn.execute("DELETE FROM activity_log WHERE detail LIKE ?", ("%" + u["email"] + "%",))
@@ -3101,6 +3127,76 @@ def is_admin(user):
     except Exception:
         return False
 
+# ── Usage counting ──────────────────────────────────────────────────────────
+# One row per signed-in user, per day, per page they really opened: (user id, day, page name). No content, no
+# IP, no timing. Background downloads (the offline "save pages" step) and the demo account are never counted.
+USAGE_PAGES = {
+    "/dashboard": "Dashboard", "/farms": "Farm management", "/notes": "Farm notes", "/growth": "Growth tracker",
+    "/irrigation": "Irrigation log", "/expenses": "Expense tracker", "/sensors": "Soil sensors", "/market": "Market prices",
+    "/calendar": "Crop calendar", "/forecast": "Forecast", "/planner": "Plan before planting", "/weather": "Weather",
+    "/analytics": "Analytics", "/fertilizer": "Fertilizer calculator", "/disease": "Disease detector",
+    "/report": "Farm report", "/updates": "What's new",
+}
+_USAGE_SEEN = set()          # (user, day, page) already stored by this worker, so a page view costs no database write
+
+
+@app.after_request
+def count_usage(resp):
+    try:
+        if (request.method != "GET" or resp.status_code != 200 or "user_id" not in session or is_demo()
+                or request.path not in USAGE_PAGES or request.headers.get("Sec-Fetch-Mode") != "navigate"):
+            return resp                                   # only a real page opening, not a background fetch
+        day, uid, page = realdata.bd_today().isoformat(), session["user_id"], USAGE_PAGES[request.path]
+        key = (uid, day, page)
+        if key in _USAGE_SEEN:
+            return resp
+        if len(_USAGE_SEEN) > 20000:
+            _USAGE_SEEN.clear()
+        conn = get_db()
+        try:
+            have = conn.execute("SELECT 1 FROM usage_daily WHERE user_id=? AND day=? AND feature=?", (uid, day, page)).fetchone()
+            if not have:
+                conn.execute("INSERT INTO usage_daily (user_id,day,feature) VALUES (?,?,?)", (uid, day, page))
+                conn.commit()
+        finally:
+            conn.close()
+        _USAGE_SEEN.add(key)
+    except Exception:
+        _log.debug("usage counting skipped", exc_info=True)   # counting must never break a page
+    return resp
+
+
+def usage_stats(conn, today):
+    """Active-user numbers for the admin page. Counts people, never shows who. Demo accounts are left out."""
+    def one(q, a=()):
+        r = conn.execute(q, a).fetchone()
+        return int(list(dict(r).values())[0] or 0)
+    d = lambda n: (today - timedelta(days=n)).isoformat()
+    since = conn.execute("SELECT MIN(day) AS d FROM usage_daily").fetchone()
+    stats = {
+        "since": (dict(since).get("d") if since else None),
+        "dau": one("SELECT COUNT(DISTINCT user_id) FROM usage_daily WHERE day=? "
+                   "AND user_id IN (SELECT id FROM users WHERE role<>'demo')", (today.isoformat(),)),
+        "wau": one("SELECT COUNT(DISTINCT user_id) FROM usage_daily WHERE day>? "
+                   "AND user_id IN (SELECT id FROM users WHERE role<>'demo')", (d(7),)),
+        "mau": one("SELECT COUNT(DISTINCT user_id) FROM usage_daily WHERE day>? "
+                   "AND user_id IN (SELECT id FROM users WHERE role<>'demo')", (d(30),)),
+        # people who opened the app on 2 or more different days this week: the number that says "they came back"
+        "returning7": one("SELECT COUNT(*) FROM (SELECT user_id FROM usage_daily WHERE day>? "
+                          "AND user_id IN (SELECT id FROM users WHERE role<>'demo') "
+                          "GROUP BY user_id HAVING COUNT(DISTINCT day)>=2) t", (d(7),)),
+    }
+    days = {r["day"]: r["n"] for r in conn.execute(
+        "SELECT day, COUNT(DISTINCT user_id) AS n FROM usage_daily WHERE day>? "
+        "AND user_id IN (SELECT id FROM users WHERE role<>'demo') GROUP BY day", (d(14),)).fetchall()}
+    stats["series"] = [{"day": d(i), "n": int(days.get(d(i), 0))} for i in range(13, -1, -1)]
+    stats["pages"] = [dict(r) for r in conn.execute(
+        "SELECT feature, COUNT(DISTINCT user_id) AS users, COUNT(DISTINCT CAST(user_id AS TEXT) || '|' || day) AS visits "
+        "FROM usage_daily WHERE day>? AND user_id IN (SELECT id FROM users WHERE role<>'demo') "
+        "GROUP BY feature ORDER BY users DESC, visits DESC", (d(30),)).fetchall()]
+    return stats
+
+
 @app.route("/admin")
 @login_required
 def admin_panel():
@@ -3137,9 +3233,11 @@ def admin_panel():
     crops = [dict(r) for r in conn.execute(
         "SELECT LOWER(crop_type) AS crop, COUNT(*) AS n FROM farms GROUP BY LOWER(crop_type) ORDER BY n DESC LIMIT 8").fetchall()]
     area = one("SELECT COALESCE(CAST(SUM(area) AS INTEGER),0) FROM farms")
+    usage = usage_stats(conn, realdata.bd_today())
     conn.close()
     mx = max([s["n"] for s in signups] or [1])
-    return render_template("admin.html", users=users, feats=feats, signups=signups, crops=crops, mx=mx, area=area,
+    umx = max([x["n"] for x in usage["series"]] or [1]) or 1
+    return render_template("admin.html", users=users, feats=feats, signups=signups, crops=crops, mx=mx, area=area, usage=usage, umx=umx,
                            push_on=PUSH_ENABLED, mail_on=MAIL_ENABLED,
                            mail_how=("Brevo API (HTTPS)" if (BREVO_API_KEY and MAIL_FROM) else
                                      "SMTP - blocked on Render's free plan, use BREVO_API_KEY + MAIL_FROM" if MAIL_ENABLED else ""),

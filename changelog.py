@@ -206,6 +206,12 @@ _ENTRIES = [
     _r("2026-12-15", "fix", "Clearer symptom checker result",
        "The keyword result is now labelled Keyword match instead of Confidence, since it only shows how many symptoms "
        "matched, and its treatment advice reminds you to follow the product label and ask the local agriculture officer."),
+    _r("2026-12-16", "feature", "Admin page shows who really uses the app",
+       "New counts of people active today, this week and this month, how many came back on 2+ days, and which pages "
+       "they open. It stores only user, day and page name, never content, and skips demo accounts and background downloads."),
+    _r("2026-12-16", "fix", "Database tables are closed to Supabase's public API",
+       "Row-level security is now switched on for every table each time the app starts, so a table added later is "
+       "covered too. The app itself is unaffected."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

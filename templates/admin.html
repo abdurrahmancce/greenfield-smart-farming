@@ -26,6 +26,24 @@
   <div class="ad-tile"><b>{{ area }}</b><span>Total acres registered</span></div>
 </div>
 
+<div class="card" style="margin-bottom:16px"><div class="card-header"><h3 class="card-title">Who actually uses the app</h3></div>
+  <div class="card-body">
+    <div class="ad-grid" style="margin-bottom:12px">
+      <div class="ad-tile"><b>{{ usage.dau }}</b><span>Active today</span></div>
+      <div class="ad-tile"><b>{{ usage.wau }}</b><span>Active, last 7 days</span></div>
+      <div class="ad-tile"><b>{{ usage.mau }}</b><span>Active, last 30 days</span></div>
+      <div class="ad-tile"><b>{{ usage.returning7 }}</b><span>Came back (2+ days this week)</span></div>
+    </div>
+    <div class="ad-bars">{% for s in usage.series %}<div class="ad-bar" style="height:{{ (s.n / umx * 100)|round|int }}%"><i>{{ s.n }}</i></div>{% endfor %}</div>
+    <div class="ad-lab">{% for s in usage.series %}<span>{{ s.day[5:] }}</span>{% endfor %}</div>
+    <p class="text-muted fs-12" style="margin-top:10px">"Active" means signed in and opened a page that day (Bangladesh time). Demo accounts and background downloads are not counted.
+      {% if usage.since %}Counting started on {{ usage.since }}; earlier days show 0 because nothing was recorded.{% else %}Nothing has been recorded yet.{% endif %}</p>
+    {% if usage.pages %}
+    <div style="overflow-x:auto;margin-top:8px"><table class="table" style="width:100%"><thead><tr><th>Page (last 30 days)</th><th>People</th><th>Person-days</th></tr></thead><tbody>
+    {% for p in usage.pages %}<tr><td>{{ p.feature }}</td><td>{{ p.users }}</td><td>{{ p.visits }}</td></tr>{% endfor %}
+    </tbody></table></div>{% endif %}
+  </div></div>
+
 <div class="card" style="margin-bottom:16px"><div class="card-header"><h3 class="card-title">Sign-ups, last 14 days</h3></div>
   <div class="card-body">
     {% if signups %}
