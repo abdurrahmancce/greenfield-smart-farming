@@ -75,6 +75,21 @@
     {% endif %}
   </div>
 
+  <div>
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-body" style="padding:14px 16px">
+      <details {{ 'open' if not cards }}>
+        <summary style="cursor:pointer;font-weight:700;font-size:14px">{{ T('How to use this page', 'এই পাতা কীভাবে ব্যবহার করবেন') }}</summary>
+        <ol style="margin:10px 0 0;padding-left:20px;font-size:13.5px;line-height:1.7;color:var(--text)">
+          <li>{{ T('Add a batch when new chicks arrive: type, date, number, price of one chick.', 'নতুন বাচ্চা এলে একটা ব্যাচ খুলুন: ধরন, তারিখ, সংখ্যা, একটা বাচ্চার দাম।') }}</li>
+          <li>{{ T('Each day write deaths, feed given and eggs (Daily log tab).', 'রোজ মৃত্যু, দেওয়া খাবার ও ডিম লিখুন (দৈনিক হিসাব ট্যাব)।') }}</li>
+          <li>{{ T('Write every cost and sale (Costs & sales). For birds sold, also write how many and, if weighed, the total kg.', 'প্রতিটা খরচ ও বিক্রি লিখুন (খরচ ও বিক্রি)। পাখি বিক্রিতে কতটা আর ওজন করলে মোট কেজিও লিখুন।') }}</li>
+          <li>{{ T('Write vaccines and treatments with a "next due" date to get a reminder here and on the Dashboard.', 'টিকা ও চিকিৎসা লিখুন, "পরেরবার কবে" দিলে এখানে ও ড্যাশবোর্ডে রিমাইন্ডার আসবে।') }}</li>
+          <li>{{ T('Open Overview for profit or loss, then print the report or download the CSV when the batch ends.', 'লাভ-ক্ষতির জন্য সারসংক্ষেপ দেখুন, ব্যাচ শেষে রিপোর্ট প্রিন্ট বা CSV নামান।') }}</li>
+        </ol>
+      </details>
+    </div>
+  </div>
   <div class="card">
     <div class="card-header"><h3 class="card-title"><i class="fas fa-plus-circle"></i> {{ T('New batch', 'নতুন ব্যাচ') }}</h3></div>
     <div class="card-body">
@@ -97,4 +112,5 @@
     </div>
   </div>
 </div>
+  </div>
 {% endblock %}

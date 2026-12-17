@@ -214,6 +214,8 @@ _ENTRIES = [
        "covered too. The app itself is unaffected."),
     _r("2026-12-17", "feature", "Poultry: batches, daily records, vaccines, costs and profit",
        "A new Poultry page for chickens and ducks. Add a batch, then write down deaths, feed and eggs each day, costs and sales, vaccines with a reminder date, and sample weights. The app adds it up: birds alive, death rate, feed per bird, eggs, profit or loss, and the price the unsold birds must bring to cover the cost. CSV download included. It is a record book: it gives no vaccine schedule or medical advice."),
+    _r("2026-12-17", "feature", "Poultry: sell by weight, feed and egg stock, charts, printable report",
+       "Birds sold can now carry the total kg, so the page shows the price per kg and works out feed per kg from real weight. It also shows feed left, eggs in hand, 30-day charts, profit per bird, a meat-duck type, and a printable report. Due vaccines and a missing daily record appear on the Dashboard. Deaths, feed and weights can no longer be dated before the birds arrived."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

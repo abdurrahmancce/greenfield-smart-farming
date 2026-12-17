@@ -274,6 +274,7 @@ def migrate_db(conn):
         ("users", "verify_pending", "INTEGER DEFAULT 0"),     # 1 = sign-up still waiting for the link (may be cleaned up)
         ("users", "pending_email",  "TEXT"),
         ("users", "seen_release",   "TEXT"),                   # last "What's new" update this person has seen (changelog.py)                   # new address waiting to be confirmed (e-mail change)
+        ("poultry_money", "weight_kg", "REAL DEFAULT 0"),
         ("price_history", "user_id", "INTEGER"),
         ("price_history", "source", "TEXT DEFAULT 'live'"),
     ]
@@ -446,6 +447,7 @@ def init_db():
             type       TEXT    NOT NULL DEFAULT 'expense',
             category   TEXT    NOT NULL DEFAULT 'other',
             qty        REAL    NOT NULL DEFAULT 0,
+            weight_kg  REAL    NOT NULL DEFAULT 0,
             amount     REAL    NOT NULL DEFAULT 0,
             note       TEXT    DEFAULT '',
             created_at TEXT    DEFAULT (datetime('now'))
@@ -3629,6 +3631,43 @@ def api_scan_to_growth(sid):
 # ══════════════════════════════════════════════════════════════════
 #  TODAY'S TASKS  (rule-based: crop age + last irrigation + 24 h forecast)
 # ══════════════════════════════════════════════════════════════════
+def poultry_tasks(uid, lang="en"):
+    """Dashboard nudges from the poultry page: vaccines/treatments the farmer planned, and a missing record for today.
+    Never fails the dashboard."""
+    try:
+        import poultry_calc as pc
+        bn = lang == "bn"
+        today = realdata.bd_today()
+        conn = get_db()
+        try:
+            hs = conn.execute("SELECT h.*, b.name AS batch_name FROM poultry_health h JOIN poultry_batches b ON b.id=h.batch_id "
+                              "WHERE h.user_id=? AND b.status='open'", (uid,)).fetchall()
+            batches = conn.execute("SELECT id, name, start_date FROM poultry_batches WHERE user_id=? AND status='open'", (uid,)).fetchall()
+            logged = {r["batch_id"] for r in conn.execute(
+                "SELECT DISTINCT batch_id FROM poultry_logs WHERE user_id=? AND log_date=?", (uid, today.isoformat())).fetchall()}
+        finally:
+            conn.close()
+        out = []
+        for h, st, d in pc.reminders(hs, today):
+            when = ((f"{-d} দিন দেরি" if bn else f"overdue by {-d} day(s)") if st == "overdue"
+                    else ("আজ" if bn else "due today") if st == "today" else (f"{d} দিন পরে" if bn else f"due in {d} day(s)"))
+            out.append({"id": f"p{h['batch_id']}:due{h['id']}", "kind": "poultry_due", "icon": "💉", "priority": 0 if d <= 0 else 1,
+                        "title": ("মুরগি/হাঁস: " if bn else "Poultry: ") + f"{h['name']}",
+                        "detail": (f"{when}। তারিখটা আপনারই লেখা। পশুচিকিৎসকের পরামর্শ ও লেবেল মেনে চলুন।" if bn
+                                   else f"{when}. This is the date you entered. Follow your vet's advice and the label."),
+                        "farm_id": 0, "farm": h["batch_name"], "link": f"/poultry/{h['batch_id']}?tab=health"})
+        for b in batches:
+            if b["id"] not in logged and (pc._d(b["start_date"]) or today) <= today:
+                out.append({"id": f"p{b['id']}:log", "kind": "poultry_log", "icon": "🐔", "priority": 2,
+                            "title": "আজকের হাঁস-মুরগির হিসাব লিখুন" if bn else "Write today's poultry record",
+                            "detail": "মৃত্যু, খাবার ও ডিম আজ এখনো লেখা হয়নি।" if bn else "Deaths, feed and eggs are not recorded for today yet.",
+                            "farm_id": 0, "farm": b["name"], "link": f"/poultry/{b['id']}?tab=daily"})
+        return out
+    except Exception:
+        _log.warning("poultry tasks skipped", exc_info=True)
+        return []
+
+
 def tasks_for_user(uid, lang="en"):
     from concurrent.futures import ThreadPoolExecutor
     import requests as _rq
@@ -3660,6 +3699,7 @@ def tasks_for_user(uid, lang="en"):
     for f in active:
         g, li, sc = info[f["id"]]
         tasks += farm_tasks.build_tasks(f, g, li, sc, wx.get((f["location"] or "").strip()), lang=lang, soil=soil.get(f["id"]))
+    tasks += poultry_tasks(uid, lang)
     return farm_tasks.sort_tasks(tasks), bool(wx and any(wx.values())), len(active)
 
 @app.route("/api/today-tasks")
@@ -3694,6 +3734,11 @@ def export_my_data():
         "sensor_devices": rows("SELECT id, farm_id, name, created_at, last_seen FROM sensor_devices WHERE user_id=?"),   # never the token
         "sensor_readings": rows("SELECT id, device_id, farm_id, moisture, temp, source, created_at FROM sensor_readings WHERE user_id=? ORDER BY id DESC LIMIT 5000"),
         "forecast_inputs": rows("SELECT farm_id, yield_per_acre, price_per_kg, remaining_cost FROM forecast_inputs WHERE user_id=?"),
+        "poultry_batches": rows("SELECT * FROM poultry_batches WHERE user_id=?"),
+        "poultry_daily_logs": rows("SELECT * FROM poultry_logs WHERE user_id=?"),
+        "poultry_costs_and_sales": rows("SELECT * FROM poultry_money WHERE user_id=?"),
+        "poultry_health": rows("SELECT * FROM poultry_health WHERE user_id=?"),
+        "poultry_weights": rows("SELECT * FROM poultry_weights WHERE user_id=?"),
     }
     conn.close()
     r = Response(json.dumps(data, ensure_ascii=False, indent=2, default=str), mimetype="application/json")

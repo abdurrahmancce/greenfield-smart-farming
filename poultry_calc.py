@@ -5,15 +5,17 @@ the app does not know the right vaccine, feed amount or death rate for a flock, 
 """
 from datetime import date, timedelta
 
-KINDS = ("broiler", "layer", "sonali", "desi", "duck")
+KINDS = ("broiler", "layer", "sonali", "desi", "duck", "duck_meat")
 KIND_LABEL = {
     "broiler": ("Broiler (meat)", "ব্রয়লার (মাংস)"),
     "layer": ("Layer (eggs)", "লেয়ার (ডিম)"),
     "sonali": ("Sonali / cross", "সোনালী / ক্রস"),
     "desi": ("Desi (local)", "দেশি মুরগি"),
-    "duck": ("Duck", "হাঁস"),
+    "duck": ("Duck (eggs / general)", "হাঁস (ডিম / সাধারণ)"),
+    "duck_meat": ("Duck (meat)", "হাঁস (মাংস)"),
 }
-NO_EGG_KINDS = ("broiler",)           # a broiler flock is not kept for eggs
+NO_EGG_KINDS = ("broiler", "duck_meat")        # kept for meat, so no egg fields
+MEAT_KINDS = ("broiler", "sonali", "desi", "duck_meat")   # kinds where feed per kg of bird is worked out
 
 EXPENSE_CATS = ("feed", "medicine", "labour", "power", "litter", "transport", "shed", "other")
 EXPENSE_LABEL = {
@@ -50,6 +52,14 @@ def _f(v):
     try:
         return float(v or 0)
     except (TypeError, ValueError):
+        return 0.0
+
+
+def _g(row, key):
+    """row[key] as a float; 0 when the column is missing (rows saved before the column existed)."""
+    try:
+        return _f(row[key])
+    except (KeyError, IndexError):
         return 0.0
 
 
@@ -122,9 +132,25 @@ def summarize(batch, logs, health, money, weights, today):
     # Weight and feed conversion (an estimate, and said so on the page)
     ws = sorted((w for w in weights if _f(w["avg_g"]) > 0), key=lambda w: str(w["rec_date"]))
     latest_g = _f(ws[-1]["avg_g"]) if ws else None
-    fcr = None
-    if latest_g and feed_kg > 0 and (n0 - deaths) > 0 and batch["kind"] in ("broiler", "sonali", "desi"):
-        fcr = _div(feed_kg, latest_g / 1000.0 * (n0 - deaths))
+
+    # Birds sold by weight: the real figures (kg and money) beat a sample-based guess.
+    wrows = [m for m in money if m["type"] == "income" and m["category"] == "birds" and _g(m, "weight_kg") > 0]
+    sold_kg = round(sum(_g(m, "weight_kg") for m in wrows), 2)
+    sold_kg_birds = sum(int(_f(m["qty"])) for m in wrows)
+    price_per_kg = _div(sum(_f(m["amount"]) for m in wrows), sold_kg)
+    avg_sold_g = _div(sold_kg * 1000.0, sold_kg_birds, 0)
+
+    fcr, fcr_basis = None, None
+    if feed_kg > 0 and batch["kind"] in MEAT_KINDS:
+        if sold_kg > 0 and sold_kg_birds >= sold:        # every bird sold was weighed, so the kg are complete
+            on_farm_kg = (alive * latest_g / 1000.0) if (latest_g and alive > 0) else 0.0
+            fcr, fcr_basis = _div(feed_kg, sold_kg + on_farm_kg), "sold"
+        elif latest_g and (n0 - deaths) > 0:
+            fcr, fcr_basis = _div(feed_kg, latest_g / 1000.0 * (n0 - deaths)), "sample"
+
+    feed_bought = round(sum(_f(m["qty"]) for m in money if m["type"] == "expense" and m["category"] == "feed"), 2)
+    feed_left = round(feed_bought - feed_kg, 2) if feed_bought > 0 else None
+    eggs_left = (eggs - eggs_sold) if eggs > 0 else None
 
     unsold_cost = max(total_cost - revenue, 0)
     return {
@@ -140,7 +166,13 @@ def summarize(batch, logs, health, money, weights, today):
         "income": {k: round(v, 2) for k, v in inc.items()}, "revenue": revenue, "profit": profit,
         "cost_per_bird": _div(total_cost, n0),
         "cost_per_egg": _div(total_cost, eggs) if eggs and batch["kind"] not in NO_EGG_KINDS else None,
-        "latest_weight_g": latest_g, "fcr": fcr,
+        "latest_weight_g": latest_g, "fcr": fcr, "fcr_basis": fcr_basis,
+        "sold_kg": sold_kg, "weighed_birds": sold_kg_birds, "price_per_kg": price_per_kg, "avg_sold_g": avg_sold_g,
+        "cost_per_kg_sold": _div(total_cost, sold_kg) if sold_kg else None,
+        "feed_bought_kg": feed_bought, "feed_left_kg": feed_left, "eggs_left": eggs_left,
+        "egg_price": _div(inc_amt_eggs(money), eggs_sold) if eggs_sold else None,
+        "profit_per_bird": _div(profit, n0),
+        "series": daily_series(logs, end),
         "breakeven_per_bird": _div(unsold_cost, alive) if (not closed and alive > 0 and unsold_cost > 0) else None,
     }
 
@@ -159,4 +191,22 @@ def reminders(health_rows, today, soon_days=7):
         diff = (due - today).days
         out.append((h, "overdue" if diff < 0 else "today" if diff == 0 else "soon", diff))
     out.sort(key=lambda t: t[2])
+    return out
+
+
+def inc_amt_eggs(money):
+    return sum(_f(m["amount"]) for m in money if m["type"] == "income" and m["category"] == "eggs")
+
+
+def daily_series(logs, end, days=30):
+    """Deaths, feed and eggs for each of the last `days` days up to `end` (days with no record are 0)."""
+    by = {}
+    for r in logs:
+        d = by.setdefault(str(r["log_date"])[:10], [0, 0.0, 0])
+        d[0] += int(r["deaths"] or 0); d[1] += _f(r["feed_kg"]); d[2] += int(r["eggs"] or 0)
+    out = {"labels": [], "deaths": [], "feed": [], "eggs": []}
+    for i in range(days - 1, -1, -1):
+        day = end - timedelta(days=i)
+        v = by.get(day.isoformat(), [0, 0.0, 0])
+        out["labels"].append(day.strftime("%d %b")); out["deaths"].append(v[0]); out["feed"].append(round(v[1], 2)); out["eggs"].append(v[2])
     return out

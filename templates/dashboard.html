@@ -198,7 +198,7 @@
   var CK = 'gf-tasks-cache';
   function render(d, stale){
     box.removeAttribute('aria-busy');
-    if(!d.farms){ box.innerHTML = T('Add a farm to get daily tasks for it.','দৈনিক কাজ পেতে একটি খামার যোগ করুন।'); return; }
+    if(!d.farms && !(d.tasks && d.tasks.length)){ box.innerHTML = T('Add a farm to get daily tasks for it.','দৈনিক কাজ পেতে একটি খামার যোগ করুন।'); return; }
     var h = '';
     if(stale) h += '<div class="tk-note">'+T('Offline - showing the tasks saved on this device.','অফলাইন - এই ডিভাইসে সংরক্ষিত কাজ দেখানো হচ্ছে।')+'</div>';
     if(!d.weather) h += '<div class="tk-note">'+T('Weather forecast is unavailable right now, so weather-based tasks are hidden.','এখন আবহাওয়া পূর্বাভাস পাওয়া যাচ্ছে না, তাই আবহাওয়াভিত্তিক কাজ দেখানো হচ্ছে না।')+'</div>';

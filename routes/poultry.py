@@ -81,13 +81,15 @@ def _row_count(conn, table, uid, bid):
     return conn.execute(sql, (bid, uid)).fetchone()[0]
 
 
-def _date_for(batch, raw, *, future_ok=False, max_future_days=400):
-    """A real date, no earlier than 30 days before the flock arrived, and not in the future (unless allowed)."""
+def _date_for(batch, raw, *, future_ok=False, max_future_days=400, from_start=False):
+    """A real date, not in the future (unless allowed). Costs and health work may start up to 30 days before the
+    flock arrived (shed, feed, cleaning); anything about the birds themselves (deaths, feed given, eggs, weights,
+    birds sold) cannot be dated before they arrived (from_start=True)."""
     d = valid_date(raw)
     if not d:
         return None
     today = _today().isoformat()
-    first = (pc._d(batch["start_date"]) - timedelta(days=30)).isoformat()
+    first = batch["start_date"] if from_start else (pc._d(batch["start_date"]) - timedelta(days=30)).isoformat()
     if d < first:
         return None
     if not future_ok and d > today:
@@ -247,7 +249,11 @@ def delete_batch(bid):
 
 
 # ── records ───────────────────────────────────────────────────────
-def _bad_date():
+def _bad_date(from_start=False):
+    if from_start:
+        flash(_t("Please pick a date from the day the birds arrived up to today.",
+                 "পাখি আসার দিন থেকে আজ পর্যন্ত যেকোনো তারিখ দিন।"), "error")
+        return
     flash(_t("Please pick a real date: not in the future and not long before the flock arrived.",
              "সঠিক তারিখ দিন: ভবিষ্যতের নয়, আর পাখি আসার অনেক আগেরও নয়।"), "error")
 
@@ -264,12 +270,12 @@ def add_log(bid):
     conn = get_db()
     b = _batch(conn, uid, bid)
     f = request.form
-    day = _date_for(b, f.get("log_date"))
+    day = _date_for(b, f.get("log_date"), from_start=True)
     deaths = to_int(f.get("deaths"), 0, 1000000, 0)
     feed = to_float(f.get("feed_kg"), 0, 100000, 0.0)
     eggs = to_int(f.get("eggs"), 0, 10000000, 0) if b["kind"] not in pc.NO_EGG_KINDS else 0
     if not day:
-        conn.close(); _bad_date(); return _back(bid, "daily")
+        conn.close(); _bad_date(True); return _back(bid, "daily")
     if _row_count(conn, "log", uid, bid) >= MAX_ROWS:
         conn.close(); _full(); return _back(bid, "daily")
     s = _summary(conn, uid, b)
@@ -300,16 +306,18 @@ def add_money(bid):
     typ = f.get("type") if f.get("type") in ("expense", "income") else None
     cats = pc.EXPENSE_CATS if typ == "expense" else pc.INCOME_CATS
     cat = f.get("category") if f.get("category") in cats else None
-    day = _date_for(b, f.get("rec_date"))
+    bird_sale = typ == "income" and f.get("category") == "birds"
+    day = _date_for(b, f.get("rec_date"), from_start=bird_sale)
     amount = to_float(f.get("amount"), 0, 1e9)
     qty = to_float(f.get("qty"), 0, 1e9, 0.0)
+    weight_kg = to_float(f.get("weight_kg"), 0, 1e6, 0.0) if bird_sale else 0.0
     tab = "money"
     if not typ or not cat or amount is None or amount <= 0:
         conn.close()
         flash(_t("Choose a category and enter an amount greater than zero.", "ধরন বেছে শূন্যের বেশি টাকার অঙ্ক লিখুন।"), "error")
         return _back(bid, tab)
     if not day:
-        conn.close(); _bad_date(); return _back(bid, tab)
+        conn.close(); _bad_date(bird_sale); return _back(bid, tab)
     if _row_count(conn, "money", uid, bid) >= MAX_ROWS:
         conn.close(); _full(); return _back(bid, tab)
     if typ == "income" and cat == "birds":
@@ -320,8 +328,8 @@ def add_money(bid):
                      "পাখি বিক্রির সংখ্যা লিখুন (জীবিত %d টির বেশি নয়)।" % max(s["alive"], 0)), "error")
             return _back(bid, tab)
         qty = float(int(qty))
-    conn.execute("INSERT INTO poultry_money (user_id,batch_id,rec_date,type,category,qty,amount,note) VALUES (?,?,?,?,?,?,?,?)",
-                 (uid, bid, day, typ, cat, qty, amount, clip(f.get("note"), 200)))
+    conn.execute("INSERT INTO poultry_money (user_id,batch_id,rec_date,type,category,qty,weight_kg,amount,note) VALUES (?,?,?,?,?,?,?,?,?)",
+                 (uid, bid, day, typ, cat, qty, weight_kg, amount, clip(f.get("note"), 200)))
     conn.commit()
     conn.close()
     flash(_t("Saved.", "সংরক্ষিত।"), "success")
@@ -379,11 +387,11 @@ def add_weight(bid):
     conn = get_db()
     b = _batch(conn, uid, bid)
     f = request.form
-    day = _date_for(b, f.get("rec_date"))
+    day = _date_for(b, f.get("rec_date"), from_start=True)
     n = to_int(f.get("sample_n"), 1, 100000)
     avg = to_float(f.get("avg_g"), 1, 20000)
     if not day:
-        conn.close(); _bad_date(); return _back(bid, "weights")
+        conn.close(); _bad_date(True); return _back(bid, "weights")
     if n is None or avg is None:
         conn.close()
         flash(_t("Enter how many birds you weighed and their average weight in grams.",
@@ -431,21 +439,38 @@ def export_csv(bid):
     logs, money, health, weights = _children(conn, uid, bid)
     conn.close()
     s = pc.summarize(b, logs, health, money, weights, _today())
-    head = ["Section", "Date", "Item / category", "Quantity", "Amount (BDT)", "Deaths", "Feed (kg)", "Eggs", "Next due", "Note"]
+    head = ["Section", "Date", "Item / category", "Quantity", "Amount (BDT)", "Deaths", "Feed (kg)", "Eggs", "Next due", "Note", "Weight sold (kg)"]
     rows = [["Batch", b["start_date"], "%s (%s)" % (b["name"], b["kind"]), b["initial_count"], pc._f(b["chick_cost"]) * b["initial_count"],
-             "", "", "", "", "chicks: total price"]]
+             "", "", "", "", "chicks: total price", ""]]
     for r in sorted(logs, key=lambda r: r["log_date"]):
-        rows.append(["Daily log", r["log_date"], "", "", "", r["deaths"], r["feed_kg"], r["eggs"], "", r["note"]])
+        rows.append(["Daily log", r["log_date"], "", "", "", r["deaths"], r["feed_kg"], r["eggs"], "", r["note"], ""])
     for r in sorted(money, key=lambda r: r["rec_date"]):
         rows.append(["Expense" if r["type"] == "expense" else "Income", r["rec_date"], r["category"], r["qty"], r["amount"],
-                     "", "", "", "", r["note"]])
+                     "", "", "", "", r["note"], pc._g(r, "weight_kg") or ""])
     for r in sorted(health, key=lambda r: r["rec_date"]):
         rows.append(["Health", r["rec_date"], "%s: %s" % (r["kind"], r["name"]), "", r["cost"], "", "", "",
-                     r["next_due"], ("done; " if r["done"] else "") + (r["note"] or "")])
+                     r["next_due"], ("done; " if r["done"] else "") + (r["note"] or ""), ""])
     for r in sorted(weights, key=lambda r: r["rec_date"]):
-        rows.append(["Weight sample", r["rec_date"], "average grams", r["sample_n"], "", "", "", "", "", r["avg_g"]])
+        rows.append(["Weight sample", r["rec_date"], "average grams", r["sample_n"], "", "", "", "", "", r["avg_g"], ""])
     for k, v in (("Total cost", s["total_cost"]), ("Income", s["revenue"]), ("Profit / loss", s["profit"])):
-        rows.append(["Summary", "", k, "", v, "", "", "", "", ""])
+        rows.append(["Summary", "", k, "", v, "", "", "", "", "", ""])
     body = exports.make_csv(head, rows)
     return Response(body, mimetype="text/csv; charset=utf-8",
                     headers={"Content-Disposition": "attachment; filename=poultry-batch-%d.csv" % bid})
+
+
+@bp.route("/poultry/<int:bid>/report")
+@login_required
+def report_page(bid):
+    """A clean, printable summary of one batch (for a bank, an NGO, or the farmer's own file)."""
+    uid = current_user()["id"]
+    conn = get_db()
+    b = _batch(conn, uid, bid)
+    logs, money, health, weights = _children(conn, uid, bid)
+    conn.close()
+    s = pc.summarize(b, logs, health, money, weights, _today())
+    return render_template("poultry_report.html", b=b, s=s, money=sorted(money, key=lambda r: r["rec_date"]),
+                           health=sorted(health, key=lambda r: r["rec_date"]), weights=sorted(weights, key=lambda r: r["rec_date"]),
+                           label=pc.label, kind_label=pc.KIND_LABEL, exp_cats=pc.EXPENSE_CATS, exp_label=pc.EXPENSE_LABEL,
+                           inc_label=pc.INCOME_LABEL, health_label=pc.HEALTH_LABEL, egg_ok=b["kind"] not in pc.NO_EGG_KINDS,
+                           user=current_user(), today=_today().isoformat())

@@ -1,0 +1,74 @@
+<!doctype html>
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% macro taka(v) %}৳{{ '{:,.0f}'.format(v) }}{% endmacro %}
+<html lang="{{ 'bn' if is_bn else 'en' }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{ T('Poultry batch report', 'হাঁস-মুরগির ব্যাচ রিপোর্ট') }} - {{ b.name }}</title>
+<style>
+:root{color-scheme:light}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Bengali",sans-serif;color:#1b2a1f;background:#fff;margin:0;padding:24px;line-height:1.45}
+.wrap{max-width:860px;margin:0 auto}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:22px 0 8px;border-bottom:2px solid #2e7d32;padding-bottom:4px;color:#1b5e20}
+.sub{color:#51604f;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.t{border:1px solid #d5ddd2;border-radius:8px;padding:9px 12px}.t b{display:block;font-size:17px}.t span{font-size:12px;color:#51604f}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-size:11px;text-transform:uppercase;color:#51604f;border-bottom:1px solid #b9c4b6;padding:6px 8px}
+td{padding:6px 8px;border-bottom:1px solid #e4eae2;vertical-align:top}
+.r{text-align:right}.gain{color:#2e7d32}.loss{color:#c62828}
+.note{font-size:12px;color:#51604f;margin-top:14px}
+.bar{display:flex;gap:8px;margin-bottom:16px}
+.bar button,.bar a{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:1px solid #2e7d32;background:#2e7d32;color:#fff;cursor:pointer;text-decoration:none}
+.bar a{background:#fff;color:#2e7d32}
+@media print{.bar{display:none}body{padding:0}h2{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}}
+</style>
+</head>
+<body><div class="wrap">
+<div class="bar"><button type="button" id="prt">{{ T('Print / save as PDF', 'প্রিন্ট / PDF করুন') }}</button><a href="{{ url_for('poultry.batch_page', bid=b.id) }}">{{ T('Back', 'ফিরে যান') }}</a></div>
+<h1>{{ b.name }}</h1>
+<div class="sub">{{ label(kind_label, b.kind, is_bn) }} · {{ T('chicks arrived', 'বাচ্চা এসেছে') }} {{ b.start_date }}{% if s.closed %} · {{ T('closed', 'বন্ধ') }} {{ b.closed_date }}{% else %} · {{ T('running', 'চলছে') }}{% endif %}
+ · {{ T('prepared for', 'প্রস্তুতকারী') }} {{ user.name }} · {{ today }}</div>
+
+<h2>{{ T('Result', 'ফলাফল') }}{{ '' if s.closed else T(' so far', ' (এখন পর্যন্ত)') }}</h2>
+<div class="grid">
+  <div class="t"><b>{{ s.initial }}</b><span>{{ T('birds started', 'শুরুর পাখি') }}</span></div>
+  <div class="t"><b>{{ s.alive if s.alive >= 0 else '?' }}</b><span>{{ T('birds alive now', 'এখন জীবিত') }}</span></div>
+  <div class="t"><b>{{ s.deaths }} ({{ s.mortality_pct if s.mortality_pct is not none else '—' }}%)</b><span>{{ T('deaths', 'মৃত্যু') }}</span></div>
+  <div class="t"><b>{{ s.age_days }}</b><span>{{ T('days', 'দিন') }}</span></div>
+  <div class="t"><b>{{ taka(s.total_cost) }}</b><span>{{ T('total cost', 'মোট খরচ') }}</span></div>
+  <div class="t"><b>{{ taka(s.revenue) }}</b><span>{{ T('total income', 'মোট আয়') }}</span></div>
+  <div class="t"><b class="{{ 'gain' if s.profit >= 0 else 'loss' }}">{{ taka(s.profit) }}</b><span>{{ T('profit / loss', 'লাভ / ক্ষতি') }}</span></div>
+  <div class="t"><b>{{ s.feed_kg }} kg</b><span>{{ T('feed used', 'খাবার খরচ') }}</span></div>
+  {% if s.fcr is not none %}<div class="t"><b>{{ s.fcr }}</b><span>{{ T('feed per kg of bird', 'খাবার প্রতি কেজি মাংস') }} ({{ T('from kg sold', 'বিক্রির কেজি থেকে') if s.fcr_basis=='sold' else T('estimate', 'আন্দাজ') }})</span></div>{% endif %}
+  {% if s.sold_kg %}<div class="t"><b>{{ '%g' % s.sold_kg }} kg</b><span>{{ T('sold', 'বিক্রি') }}{% if s.price_per_kg is not none %} · ৳{{ s.price_per_kg }}/kg{% endif %}</span></div>{% endif %}
+  {% if egg_ok and s.eggs %}<div class="t"><b>{{ s.eggs }}</b><span>{{ T('eggs collected', 'ডিম পাওয়া') }}{% if s.hen_day_pct is not none %} · {{ s.hen_day_pct }}%{% endif %}</span></div>{% endif %}
+</div>
+
+<h2>{{ T('Where the money went', 'টাকা কোথায় গেছে') }}</h2>
+<table><tbody>
+  <tr><td>{{ T('Chicks', 'বাচ্চা') }} ({{ s.initial }} × ৳{{ '%g' % b.chick_cost }})</td><td class="r">{{ taka(s.chicks_total) }}</td></tr>
+  {% for c in exp_cats %}{% if s.by_cat[c] %}<tr><td>{{ label(exp_label, c, is_bn) }}</td><td class="r">{{ taka(s.by_cat[c]) }}</td></tr>{% endif %}{% endfor %}
+  {% if s.health_cost %}<tr><td>{{ T('Vaccines & health', 'টিকা ও স্বাস্থ্য') }}</td><td class="r">{{ taka(s.health_cost) }}</td></tr>{% endif %}
+  <tr><td><strong>{{ T('Total cost', 'মোট খরচ') }}</strong></td><td class="r"><strong>{{ taka(s.total_cost) }}</strong></td></tr>
+</tbody></table>
+
+<h2>{{ T('Costs and sales', 'খরচ ও বিক্রি') }}</h2>
+{% if money %}<table><thead><tr><th>{{ T('Date', 'তারিখ') }}</th><th>{{ T('Kind', 'ধরন') }}</th><th class="r">{{ T('Qty', 'পরিমাণ') }}</th><th class="r">{{ T('Amount', 'টাকা') }}</th><th>{{ T('Note', 'নোট') }}</th></tr></thead><tbody>
+{% for r in money %}<tr><td>{{ r.rec_date }}</td><td>{{ '−' if r.type=='expense' else '+' }} {{ label(exp_label if r.type=='expense' else inc_label, r.category, is_bn) }}</td><td class="r">{{ ('%g' % r.qty) if r.qty else '' }}{% if r.weight_kg %} ({{ '%g' % r.weight_kg }} kg){% endif %}</td><td class="r">{{ taka(r.amount) }}</td><td>{{ r.note }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="sub">{{ T('No records.', 'কোনো রেকর্ড নেই।') }}</p>{% endif %}
+
+<h2>{{ T('Vaccines and health', 'টিকা ও স্বাস্থ্য') }}</h2>
+{% if health %}<table><thead><tr><th>{{ T('Date', 'তারিখ') }}</th><th>{{ T('What', 'কী') }}</th><th class="r">{{ T('Cost', 'খরচ') }}</th><th>{{ T('Next due', 'পরেরবার') }}</th></tr></thead><tbody>
+{% for r in health %}<tr><td>{{ r.rec_date }}</td><td>{{ label(health_label, r.kind, is_bn) }}: {{ r.name }}{% if r.note %} ({{ r.note }}){% endif %}</td><td class="r">{{ taka(r.cost) if r.cost else '' }}</td><td>{{ r.next_due }}</td></tr>{% endfor %}
+</tbody></table>{% else %}<p class="sub">{{ T('No records.', 'কোনো রেকর্ড নেই।') }}</p>{% endif %}
+
+{% if weights %}<h2>{{ T('Weight samples', 'ওজনের নমুনা') }}</h2>
+<table><thead><tr><th>{{ T('Date', 'তারিখ') }}</th><th class="r">{{ T('Birds weighed', 'ওজন করা পাখি') }}</th><th class="r">{{ T('Average', 'গড়') }}</th></tr></thead><tbody>
+{% for r in weights %}<tr><td>{{ r.rec_date }}</td><td class="r">{{ r.sample_n }}</td><td class="r">{{ '%g' % r.avg_g }} g</td></tr>{% endfor %}
+</tbody></table>{% endif %}
+
+<p class="note">{{ T('This report adds up what the farmer entered in GreenField Smart Farming. It has not been audited. Costs that were not written down (own labour, an owned shed) are not included, so the profit may look larger than it is.', 'এই রিপোর্টে GreenField Smart Farming-এ কৃষকের লেখা হিসাব যোগ করা হয়েছে। এটি কোনো নিরীক্ষিত হিসাব নয়। যে খরচ লেখা হয়নি (নিজের শ্রম, নিজের ঘর) তা ধরা হয়নি, তাই লাভ আসলের চেয়ে বেশি দেখাতে পারে।') }}</p>
+</div>
+<script nonce="{{ csp_nonce }}">document.getElementById('prt').addEventListener('click',function(){window.print();});</script>
+</body></html>
