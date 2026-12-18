@@ -218,6 +218,8 @@ _ENTRIES = [
        "Birds sold can now carry the total kg, so the page shows the price per kg and works out feed per kg from real weight. It also shows feed left, eggs in hand, 30-day charts, profit per bird, a meat-duck type, and a printable report. Due vaccines and a missing daily record appear on the Dashboard. Deaths, feed and weights can no longer be dated before the birds arrived."),
     _r("2026-12-18", "feature", "Poultry: fix wrong records, and write records with no internet",
        "A pen icon beside each poultry record opens a form to correct it; totals and profit update. Daily records, costs and sales, vaccines and weights can now be written with no signal: they wait on the phone and are sent once, by themselves, when the internet returns. Open a batch online once and its tabs are saved for offline use. Editing a record still needs the internet."),
+    _r("2026-12-18", "feature", "Free and Pro plans",
+       "A new Plans page shows what Free and Pro include and lets you ask for Pro. Free has a daily number of AI photo disease checks and a number of open poultry batches; Pro has more. Typed symptom checks stay unlimited, and nothing already saved is ever deleted. The team switches Pro on after talking to you; no payment is taken in the app."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

@@ -12,6 +12,8 @@ bp = Blueprint("poultry", __name__)
 
 from app import (  # noqa: E402
     _claim_cid,
+    is_admin,
+    plan_info,
     clip,
     current_user,
     flash,
@@ -176,6 +178,13 @@ def add_batch():
         conn.close()
         flash(_t("You have reached the limit of 100 batches. Delete an old one first.",
                  "১০০টা ব্যাচের সীমায় পৌঁছেছেন। আগে একটা পুরনো ব্যাচ মুছুন।"), "error")
+        return redirect(url_for("poultry.poultry_page"))
+    open_n = conn.execute("SELECT COUNT(*) FROM poultry_batches WHERE user_id=? AND status='open'", (uid,)).fetchone()[0]
+    allowed = plan_info(conn, uid, is_admin(current_user()))["limits"]["poultry_batches"]
+    if open_n >= allowed:                         # only NEW batches are stopped; nothing already saved is touched
+        conn.close()
+        flash(_t("The Free plan allows %d open batches. Close a finished batch, or see the Plans page for Pro." % allowed,
+                 "ফ্রি প্ল্যানে একসাথে %d টি চালু ব্যাচ রাখা যায়। শেষ হওয়া ব্যাচ বন্ধ করুন, অথবা Pro-র জন্য Plans পাতা দেখুন।" % allowed), "error")
         return redirect(url_for("poultry.poultry_page"))
     conn.execute("INSERT INTO poultry_batches (user_id,name,kind,start_date,initial_count,chick_cost,notes) VALUES (?,?,?,?,?,?,?)",
                  (uid, name, kind, start, count, price, clip(f.get("notes"), 300)))

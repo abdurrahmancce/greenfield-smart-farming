@@ -275,6 +275,8 @@ def migrate_db(conn):
         ("users", "pending_email",  "TEXT"),
         ("users", "seen_release",   "TEXT"),                   # last "What's new" update this person has seen (changelog.py)                   # new address waiting to be confirmed (e-mail change)
         ("poultry_money", "weight_kg", "REAL DEFAULT 0"),
+        ("users", "plan", "TEXT DEFAULT 'free'"),            # 'free' or 'pro' (plans.py)
+        ("users", "plan_until", "TEXT DEFAULT ''"),            # last day Pro runs (YYYY-MM-DD); empty = until switched off
         ("price_history", "user_id", "INTEGER"),
         ("price_history", "source", "TEXT DEFAULT 'live'"),
     ]
@@ -392,6 +394,21 @@ def init_db():
             day        TEXT    NOT NULL,
             feature    TEXT    NOT NULL,
             UNIQUE (user_id, day, feature)
+        );
+        CREATE TABLE IF NOT EXISTS quota_daily (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            day        TEXT    NOT NULL,
+            kind       TEXT    NOT NULL,
+            n          INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (user_id, day, kind)
+        );
+        CREATE TABLE IF NOT EXISTS plan_requests (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            note       TEXT    DEFAULT '',
+            status     TEXT    NOT NULL DEFAULT 'open',
+            created_at TEXT    DEFAULT (datetime('now'))
         );
         CREATE TABLE IF NOT EXISTS poultry_batches (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1090,7 +1107,8 @@ def delete_user_data(conn, uid):
     for t in ("expense_log", "irrigation_log", "crop_growth", "crop_notes", "disease_scans",
               "fertilizer_history", "push_log", "push_subs", "password_resets", "price_history", "offline_sync",
               "sensor_readings", "sensor_devices", "forecast_inputs", "login_events", "usage_daily",
-              "poultry_logs", "poultry_health", "poultry_money", "poultry_weights", "poultry_batches"):
+              "poultry_logs", "poultry_health", "poultry_money", "poultry_weights", "poultry_batches",
+              "quota_daily", "plan_requests"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
         conn.execute("DELETE FROM activity_log WHERE detail LIKE ?", ("%" + u["email"] + "%",))
@@ -2607,10 +2625,12 @@ def disease_page():
         conn = get_db()
         farms = conn.execute("SELECT id, farm_name, crop_type FROM farms WHERE user_id=? ORDER BY farm_name",
                              (session["user_id"],)).fetchall()
+        quota = plan_info(conn, session["user_id"], is_admin(current_user()))
         conn.close()
     except Exception:
+        quota = None
         _log.warning("disease page: could not load the farm list", exc_info=True)   # was silent, which hid the cause
-    return render_template("disease.html", farms=farms)
+    return render_template("disease.html", farms=farms, quota=quota)
 
 @app.route("/api/disease-detect", methods=["POST"])
 @login_required
@@ -3188,6 +3208,41 @@ def is_admin(user):
     except Exception:
         return False
 
+# ── Plans (Free / Pro): see plans.py. No money is handled here; the owner switches Pro on from the admin page. ──
+import plans as _plans
+
+def plan_info(conn, uid, admin=False):
+    """What this person's plan allows today, and how much of the daily AI-photo allowance is already used."""
+    today = realdata.bd_today().isoformat()
+    u = conn.execute("SELECT plan, plan_until FROM users WHERE id=?", (uid,)).fetchone()
+    pro = bool(admin) or _plans.pro_active(u["plan"] if u else "", u["plan_until"] if u else "", today)
+    lim = _plans.limits_for(pro)
+    used = quota_used(conn, uid, "scan", today)
+    return {"pro": pro, "admin": bool(admin), "until": (u["plan_until"] if u else "") or "", "limits": lim, "today": today,
+            "scans_used": used, "scans_left": max(lim["scans_per_day"] - used, 0)}
+
+def quota_used(conn, uid, kind, day):
+    r = conn.execute("SELECT n FROM quota_daily WHERE user_id=? AND day=? AND kind=?", (uid, day, kind)).fetchone()
+    return int(r["n"] or 0) if r else 0
+
+def quota_add(conn, uid, kind, day):
+    """Count one use. Never raises: counting must not break the feature it counts."""
+    try:
+        if conn.execute("SELECT 1 FROM quota_daily WHERE user_id=? AND day=? AND kind=?", (uid, day, kind)).fetchone():
+            conn.execute("UPDATE quota_daily SET n=n+1 WHERE user_id=? AND day=? AND kind=?", (uid, day, kind))
+        else:
+            try:
+                conn.execute("INSERT INTO quota_daily (user_id,day,kind,n) VALUES (?,?,?,1)", (uid, day, kind))
+                old = (datetime.strptime(day, "%Y-%m-%d") - timedelta(days=45)).strftime("%Y-%m-%d")
+                conn.execute("DELETE FROM quota_daily WHERE day<?", (old,))          # keep the table small
+            except Exception:                                                        # two requests raced: the other one inserted
+                try: conn.rollback()
+                except Exception: _log.debug("ignored error", exc_info=True)
+                conn.execute("UPDATE quota_daily SET n=n+1 WHERE user_id=? AND day=? AND kind=?", (uid, day, kind))
+        conn.commit()
+    except Exception:
+        _log.warning("quota count skipped", exc_info=True)
+
 # ── Usage counting ──────────────────────────────────────────────────────────
 # One row per signed-in user, per day, per page they really opened: (user id, day, page name). No content, no
 # IP, no timing. Background downloads (the offline "save pages" step) and the demo account are never counted.
@@ -3295,10 +3350,12 @@ def admin_panel():
         "SELECT LOWER(crop_type) AS crop, COUNT(*) AS n FROM farms GROUP BY LOWER(crop_type) ORDER BY n DESC LIMIT 8").fetchall()]
     area = one("SELECT COALESCE(CAST(SUM(area) AS INTEGER),0) FROM farms")
     usage = usage_stats(conn, realdata.bd_today())
+    from routes.plans import admin_data
+    plan_data = admin_data(conn, realdata.bd_today().isoformat())
     conn.close()
     mx = max([s["n"] for s in signups] or [1])
     umx = max([x["n"] for x in usage["series"]] or [1]) or 1
-    return render_template("admin.html", users=users, feats=feats, signups=signups, crops=crops, mx=mx, area=area, usage=usage, umx=umx,
+    return render_template("admin.html", users=users, feats=feats, signups=signups, crops=crops, mx=mx, area=area, usage=usage, umx=umx, plan_data=plan_data,
                            push_on=PUSH_ENABLED, mail_on=MAIL_ENABLED,
                            mail_how=("Brevo API (HTTPS)" if (BREVO_API_KEY and MAIL_FROM) else
                                      "SMTP - blocked on Render's free plan, use BREVO_API_KEY + MAIL_FROM" if MAIL_ENABLED else ""),
@@ -3431,6 +3488,19 @@ def api_disease_image():
     files = [f for f in request.files.getlist("image") if f][:3]
     if not files:
         return jsonify({"error": "Please choose or take a photo first."}), 400
+    qconn = get_db()
+    try:
+        plan = plan_info(qconn, uid, is_admin(current_user()))
+    finally:
+        qconn.close()
+    if plan["scans_left"] <= 0:
+        bn = session.get("lang") == "bn"
+        lim = plan["limits"]["scans_per_day"]
+        msg = ("আজকের %d টি AI ছবি-পরীক্ষা শেষ (%s প্ল্যান)। বাংলাদেশ সময় মধ্যরাতে আবার পাবেন। নিচের লক্ষণ-পরীক্ষা বিনামূল্যে চলবে। বেশি দরকার হলে Plans পাতা দেখুন।"
+               % (lim, "Pro" if plan["pro"] else "Free")) if bn else \
+              ("You have used all %d AI photo checks for today (%s plan). It resets at midnight, Bangladesh time. The symptom checker below is still free. See the Plans page if you need more."
+               % (lim, "Pro" if plan["pro"] else "Free"))
+        return jsonify({"error": msg, "limit_reached": True}), 429
     data = [f.read(vision.MAX_BYTES + 1) for f in files]
     photo_key = hashlib.sha256("".join(sorted(hashlib.sha256(d).hexdigest() for d in data)).encode()).hexdigest()
     crop = (request.form.get("crop_type") or "")[:40]
@@ -3449,6 +3519,11 @@ def api_disease_image():
         return jsonify({"error": "Something went wrong while analysing the photo."}), 500
     result["scan_id"] = _save_scan(uid, result, crop, request.form.get("farm_id"),
                                    request.form.get("thumb", ""), lang, photo_key)
+    qconn = get_db()
+    try:
+        quota_add(qconn, uid, "scan", plan["today"])          # only a photo that was really analysed uses up the day's allowance
+    finally:
+        qconn.close()
     return jsonify(result)
 
 
@@ -3739,6 +3814,7 @@ def export_my_data():
         "poultry_costs_and_sales": rows("SELECT * FROM poultry_money WHERE user_id=?"),
         "poultry_health": rows("SELECT * FROM poultry_health WHERE user_id=?"),
         "poultry_weights": rows("SELECT * FROM poultry_weights WHERE user_id=?"),
+        "plan_requests": rows("SELECT id, note, status, created_at FROM plan_requests WHERE user_id=?"),
     }
     conn.close()
     r = Response(json.dumps(data, ensure_ascii=False, indent=2, default=str), mimetype="application/json")
@@ -3957,6 +4033,8 @@ app.register_blueprint(_irrigation_bp)
 from routes.poultry import bp as _poultry_bp      # noqa: E402
 from routes.poultry import save_log as _pl_log, save_money as _pl_money, save_health as _pl_health, save_weight as _pl_weight  # noqa: E402
 app.register_blueprint(_poultry_bp)
+from routes.plans import bp as _plans_bp      # noqa: E402
+app.register_blueprint(_plans_bp)
 # Poultry entries written with no network are replayed through the very same savers (same rules, same duplicate guard).
 OFFLINE_SAVERS.update({"poultry_log": _pl_log, "poultry_money": _pl_money, "poultry_health": _pl_health, "poultry_weight": _pl_weight})
 

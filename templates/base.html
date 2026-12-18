@@ -400,6 +400,7 @@
       {% if current_user %}
       <div class="nav-section" style="margin-top:6px">Account</div>
       <a class="nav-link" href="{{ url_for('updates_page') }}"><i class="fas fa-rocket"></i> What's new{% if whats_new %} <span class="nav-new">NEW</span>{% endif %}</a>
+      <a class="nav-link" href="{{ url_for('plans.plans_page') }}"><i class="fas fa-crown"></i> {{ 'প্ল্যান' if is_bn else 'Plans' }}</a>
       <a class="nav-link" href="{{ url_for('profile') }}"><i class="fas fa-user-circle"></i> My Profile</a>
       <!-- Language switcher -->
       {% set cur_lang = session.get('lang', 'en') %}

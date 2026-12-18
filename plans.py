@@ -1,0 +1,46 @@
+"""Free and Pro plans: which limits each plan has, and whether a Pro plan is still running.
+
+Nothing here takes money. A person asks for Pro on the Plans page; the owner switches it on from the admin page
+(for a pilot partner, a paid customer, or anyone else) for a number of days. The limits are product choices, not
+facts about farming, so they can be changed with environment variables without touching the code:
+    FREE_SCANS_PER_DAY, PRO_SCANS_PER_DAY, FREE_POULTRY_BATCHES, PRO_POULTRY_BATCHES
+Nobody loses data when a plan ends: limits only stop NEW items (a new AI photo check, a new open poultry batch).
+"""
+import os
+
+
+def _env_int(name, default, lo=0, hi=100000):
+    try:
+        return max(lo, min(hi, int(os.environ.get(name, default))))
+    except (TypeError, ValueError):
+        return default
+
+
+FREE = {"scans_per_day": _env_int("FREE_SCANS_PER_DAY", 5), "poultry_batches": _env_int("FREE_POULTRY_BATCHES", 3)}
+PRO = {"scans_per_day": _env_int("PRO_SCANS_PER_DAY", 50), "poultry_batches": _env_int("PRO_POULTRY_BATCHES", 100)}
+
+GRANT_CHOICES = (30, 90, 365)            # days the admin can switch Pro on for from the buttons
+MAX_GRANT_DAYS = 1100
+
+
+def pro_active(plan, plan_until, today_iso):
+    """True while a Pro plan is running. A Pro plan with no end date runs until the owner switches it off."""
+    if (plan or "") != "pro":
+        return False
+    return not plan_until or str(plan_until) >= today_iso
+
+
+def limits_for(pro):
+    return dict(PRO if pro else FREE)
+
+
+def extend_until(plan_until, today_iso, days):
+    """New end date: `days` more days counted from today, or from the current end date if that is later."""
+    from datetime import date, timedelta
+    try:
+        base = date.fromisoformat(today_iso)
+        if plan_until and str(plan_until) > today_iso:
+            base = date.fromisoformat(str(plan_until))
+        return (base + timedelta(days=int(days))).isoformat()
+    except (ValueError, TypeError):
+        return plan_until

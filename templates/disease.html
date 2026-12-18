@@ -8,6 +8,7 @@
     <div class="card" id="photoCard" style="margin-bottom:16px">
       <div class="card-header"><h2><i class="fas fa-camera"></i> Photo Diagnosis</h2><span class="badge badge-green">AI Vision</span></div>
       <div class="card-body">
+        {% if quota %}<p class="text-muted fs-12" id="quotaNote" style="margin:0 0 8px"><i class="fas fa-gauge-high"></i> {{ 'আজকের AI ছবি-পরীক্ষা' if is_bn else 'AI photo checks today' }}: <strong>{{ quota.scans_used }} / {{ quota.limits.scans_per_day }}</strong> ({{ 'Pro' if quota.pro else 'Free' }}) · <a href="{{ url_for('plans.plans_page') }}">{{ 'প্ল্যান' if is_bn else 'Plans' }}</a></p>{% endif %}
         <p class="text-muted fs-12" style="margin-bottom:12px">Take or upload a clear photo of the affected leaf, stem, fruit or whole plant. Optional — you can also use the symptom checker below.</p>
         <input type="file" id="photoCamera" accept="image/*" capture="environment" hidden>
         <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp" multiple hidden>

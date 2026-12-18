@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% block title %}{{ T('Plans', 'প্ল্যান') }}{% endblock %}
+{% block page_title %}👑 {{ T('Plans', 'প্ল্যান') }}{% endblock %}
+{% block page_sub %}{{ T('Free for everyone. Pro is for people who need more.', 'সবার জন্য ফ্রি। যাঁদের বেশি দরকার তাঁদের জন্য Pro।') }}{% endblock %}
+
+{% block head %}
+<style>
+.pn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:18px}
+.pn-card{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:18px}
+.pn-card.pro{border-color:var(--p-light,#43A047)}
+.pn-tag{display:inline-block;font-size:12px;font-weight:800;padding:3px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--border);margin-bottom:8px}
+.pn-big{font-size:22px;font-weight:900;margin:2px 0 8px}
+.pn-card ul{margin:8px 0 0;padding-left:20px;line-height:1.7;font-size:14px;list-style:disc}
+.pn-table{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed;min-width:0!important}
+.pn-table th:nth-child(2),.pn-table th:nth-child(3),.pn-table td:nth-child(2),.pn-table td:nth-child(3){width:58px;text-align:center}
+.pn-table th,.pn-table td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border)}
+.pn-note{font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.6}
+.pn-use{height:8px;border-radius:99px;background:var(--bg);border:1px solid var(--border);overflow:hidden;margin:6px 0}
+.pn-use i{display:block;height:100%;background:#43A047}
+</style>
+{% endblock %}
+
+{% block content %}
+{% set lim = info.limits %}
+<div class="pn-grid">
+  <div class="pn-card {{ 'pro' if info.pro }}">
+    <span class="pn-tag">{{ T('Your plan', 'আপনার প্ল্যান') }}</span>
+    <div class="pn-big">{% if info.admin %}Pro ({{ T('owner', 'মালিক') }}){% elif info.pro %}Pro{% else %}Free{% endif %}</div>
+    {% if info.pro and not info.admin %}<div style="font-size:14px">{{ T('Runs until', 'চালু থাকবে') }} <strong>{{ info.until if info.until else T('until the team switches it off', 'যতদিন না আমরা বন্ধ করি') }}</strong></div>{% endif %}
+    <div style="font-size:14px;margin-top:8px">{{ T('AI photo checks today', 'আজকের AI ছবি-পরীক্ষা') }}: <strong>{{ info.scans_used }} / {{ lim.scans_per_day }}</strong></div>
+    <div class="pn-use"><i style="width:{{ [100, (info.scans_used * 100 // lim.scans_per_day) if lim.scans_per_day else 100]|min }}%"></i></div>
+    <div class="pn-note">{{ T('The allowance resets at midnight, Bangladesh time. The symptom checker (typed symptoms) has no limit.', 'বাংলাদেশ সময় মধ্যরাতে সীমা নতুন হয়। লিখে লক্ষণ-পরীক্ষা অসীম, কোনো সীমা নেই।') }}</div>
+  </div>
+
+  <div class="pn-card">
+    <span class="pn-tag">{{ T('How Pro is switched on', 'Pro কীভাবে চালু হয়') }}</span>
+    <ul>
+      <li>{{ T('Press "I want Pro" below.', 'নিচে "আমি Pro চাই" চাপুন।') }}</li>
+      <li>{{ T('We contact you on this account\'s e-mail and agree the details.', 'আমরা এই অ্যাকাউন্টের ইমেইলে যোগাযোগ করে বিস্তারিত ঠিক করব।') }}</li>
+      <li>{{ T('Then Pro is switched on for the agreed days.', 'তারপর ঠিক করা দিনের জন্য Pro চালু হবে।') }}</li>
+    </ul>
+    <div class="pn-note"><strong>{{ T('Price', 'দাম') }}:</strong> {{ price_text if price_text else T('not set yet; it is agreed when you ask.', 'এখনো ঠিক হয়নি; আপনি চাইলে আলোচনা করে ঠিক হবে।') }}
+      {% if contact_text %}<br><strong>{{ T('Contact', 'যোগাযোগ') }}:</strong> {{ contact_text }}{% endif %}</div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:18px">
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-scale-balanced"></i> {{ T('Free and Pro side by side', 'Free ও Pro পাশাপাশি') }}</h3></div>
+  <div class="card-body" style="overflow-x:auto">
+    <table class="pn-table"><thead><tr><th></th><th>Free</th><th>Pro</th></tr></thead><tbody>
+      <tr><td>{{ T('AI photo disease checks per day', 'দিনে AI ছবি দিয়ে রোগ-পরীক্ষা') }}</td><td>{{ free.scans_per_day }}</td><td>{{ pro.scans_per_day }}</td></tr>
+      <tr><td>{{ T('Open poultry batches at the same time', 'একসাথে চালু হাঁস-মুরগির ব্যাচ') }}</td><td>{{ free.poultry_batches }}</td><td>{{ pro.poultry_batches }}</td></tr>
+      <tr><td>{{ T('Farms, notes, irrigation, income & expenses, weather, fertilizer calculator, symptom checker, poultry records, CSV and printable reports', 'খামার, নোট, সেচ, আয়-ব্যয়, আবহাওয়া, সার ক্যালকুলেটর, লক্ষণ-পরীক্ষা, হাঁস-মুরগির রেকর্ড, CSV ও প্রিন্টযোগ্য রিপোর্ট') }}</td><td>✓</td><td>✓</td></tr>
+      <tr><td>{{ T('Your data stays yours and can be downloaded or deleted any time', 'আপনার ডেটা আপনারই; যেকোনো সময় ডাউনলোড বা মুছে ফেলা যায়') }}</td><td>✓</td><td>✓</td></tr>
+    </tbody></table>
+    <div class="pn-note">{{ T('Free keeps working. When a Pro plan ends nothing is deleted: the limits only stop NEW photo checks and NEW poultry batches beyond the Free amount.', 'Free সবসময় চলবে। Pro শেষ হলে কিছু মুছে যায় না: সীমা শুধু Free-র বেশি নতুন ছবি-পরীক্ষা ও নতুন ব্যাচ আটকায়।') }}</div>
+    <div class="pn-note">{{ T('The AI photo check is an aid, not a diagnosis. Its certainty level is the AI\'s own estimate. Ask your upazila agriculture officer before spraying.', 'AI ছবি-পরীক্ষা সহায়ক মাত্র, চূড়ান্ত রোগ নির্ণয় নয়। নিশ্চয়তার মাত্রা AI-র নিজের অনুমান। স্প্রে করার আগে উপজেলা কৃষি অফিসারের সাথে কথা বলুন।') }}</div>
+  </div>
+</div>
+
+{% if not info.pro %}
+<div class="card">
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-paper-plane"></i> {{ T('I want Pro', 'আমি Pro চাই') }}</h3></div>
+  <div class="card-body">
+    {% if req and req.status == 'open' %}
+      <p style="margin:0">✅ {{ T('Your request is waiting (sent on', 'আপনার অনুরোধ জমা আছে (পাঠানো হয়েছে') }} {{ req.created_at[:10] }}). {{ T('We will contact you on the e-mail of this account.', 'এই অ্যাকাউন্টের ইমেইলে যোগাযোগ করা হবে।') }}</p>
+    {% else %}
+      <form method="POST" action="{{ url_for('plans.plans_request') }}">
+        <div class="form-group"><label class="form-label">{{ T('Anything we should know? (optional)', 'আমাদের কিছু জানানোর আছে? (ঐচ্ছিক)') }}</label>
+          <input class="form-control" name="note" maxlength="300" placeholder="{{ T('e.g. I run 4 poultry sheds', 'যেমন: আমার ৪টা মুরগির শেড') }}"></div>
+        <button class="btn btn-primary" type="submit"><i class="fas fa-check"></i> {{ T('Send request', 'অনুরোধ পাঠান') }}</button>
+      </form>
+      <div class="pn-note">{{ T('Only your name and the e-mail of this account are shared with the team, plus the note above. No payment is taken in the app.', 'টিমের কাছে শুধু আপনার নাম, এই অ্যাকাউন্টের ইমেইল ও উপরের নোট যায়। অ্যাপে কোনো টাকা নেওয়া হয় না।') }}</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
