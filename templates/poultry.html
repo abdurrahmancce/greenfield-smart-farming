@@ -28,6 +28,7 @@
 {% endblock %}
 
 {% block content %}
+<div id="gf-poultry-ids" data-ids="{% for c in cards if c.b.status == 'open' %}{{ c.b.id }}{{ ',' if not loop.last }}{% endfor %}" hidden></div>
 {% if due %}
 <div style="margin-bottom:14px">
   {% for h, st, d in due %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% block title %}{{ T('Edit record', 'রেকর্ড সম্পাদনা') }}{% endblock %}
+{% block page_title %}✏️ {{ T('Edit record', 'রেকর্ড সম্পাদনা') }}{% endblock %}
+{% block page_sub %}{{ b.name }}{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:560px">
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-pen"></i>
+    {% if kind == 'log' %}{{ T('Daily record', 'দৈনিক হিসাব') }}
+    {% elif kind == 'money' %}{{ T('Cost or sale', 'খরচ বা বিক্রি') }}
+    {% elif kind == 'health' %}{{ T('Vaccine / health record', 'টিকা / স্বাস্থ্য রেকর্ড') }}
+    {% else %}{{ T('Weight sample', 'নমুনা ওজন') }}{% endif %}</h3></div>
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('poultry.edit_row', bid=b.id, kind=kind, rid=r.id) }}">
+
+      {% if kind == 'log' %}
+      <div class="form-group"><label class="form-label">{{ T('Date', 'তারিখ') }}</label><input type="date" class="form-control" name="log_date" value="{{ r.log_date }}" min="{{ b.start_date }}" max="{{ today }}" required></div>
+      <div class="form-group"><label class="form-label">{{ T('Birds that died', 'যতটা পাখি মারা গেছে') }}</label><input type="number" class="form-control" name="deaths" min="0" value="{{ r.deaths }}" inputmode="numeric"></div>
+      <div class="form-group"><label class="form-label">{{ T('Feed given (kg)', 'খাবার দিয়েছেন (কেজি)') }}</label><input type="number" class="form-control" name="feed_kg" min="0" step="0.01" value="{{ '%g' % r.feed_kg }}" inputmode="decimal"></div>
+      {% if egg_ok %}<div class="form-group"><label class="form-label">{{ T('Eggs collected', 'ডিম পেয়েছেন') }}</label><input type="number" class="form-control" name="eggs" min="0" value="{{ r.eggs }}" inputmode="numeric"></div>{% endif %}
+      <div class="form-group"><label class="form-label">{{ T('Note (optional)', 'নোট (ঐচ্ছিক)') }}</label><input class="form-control" name="note" maxlength="200" value="{{ r.note }}"></div>
+
+      {% elif kind == 'money' %}
+      <div class="form-group"><label class="form-label">{{ T('Date', 'তারিখ') }}</label><input type="date" class="form-control" name="rec_date" value="{{ r.rec_date }}" max="{{ today }}" required></div>
+      <div class="form-group"><label class="form-label">{{ T('Category', 'ধরন') }}</label>
+        <select class="form-control" name="category">
+          {% if r.type == 'expense' %}{% for c in exp_cats %}<option value="{{ c }}" {{ 'selected' if c == r.category }}>{{ label(exp_label, c, is_bn) }}</option>{% endfor %}
+          {% else %}{% for c in inc_cats if (c != 'eggs' or egg_ok) %}<option value="{{ c }}" {{ 'selected' if c == r.category }}>{{ label(inc_label, c, is_bn) }}</option>{% endfor %}{% endif %}
+        </select></div>
+      <div class="form-group"><label class="form-label">{{ T('Amount (৳)', 'টাকা (৳)') }}</label><input type="number" class="form-control" name="amount" min="0.01" step="0.01" value="{{ '%g' % r.amount }}" required inputmode="decimal"></div>
+      <div class="form-group"><label class="form-label">{{ T('Quantity', 'পরিমাণ') }}</label><input type="number" class="form-control" name="qty" min="0" step="0.01" value="{{ ('%g' % r.qty) if r.qty else '' }}" inputmode="decimal"></div>
+      {% if r.type == 'income' %}<div class="form-group"><label class="form-label">{{ T('Total weight of the birds sold (kg, optional)', 'বিক্রি করা পাখির মোট ওজন (কেজি, ঐচ্ছিক)') }}</label><input type="number" class="form-control" name="weight_kg" min="0" step="0.01" value="{{ ('%g' % r.weight_kg) if r.weight_kg else '' }}" inputmode="decimal"></div>{% endif %}
+      <div class="form-group"><label class="form-label">{{ T('Note (optional)', 'নোট (ঐচ্ছিক)') }}</label><input class="form-control" name="note" maxlength="200" value="{{ r.note }}"></div>
+
+      {% elif kind == 'health' %}
+      <div class="form-group"><label class="form-label">{{ T('Kind', 'ধরন') }}</label>
+        <select class="form-control" name="kind">{% for k in health_kinds %}<option value="{{ k }}" {{ 'selected' if k == r.kind }}>{{ label(health_label, k, is_bn) }}</option>{% endfor %}</select></div>
+      <div class="form-group"><label class="form-label">{{ T('Name (as written on the packet)', 'নাম (প্যাকেটে যেমন লেখা)') }}</label><input class="form-control" name="name" maxlength="80" value="{{ r.name }}" required></div>
+      <div class="form-group"><label class="form-label">{{ T('Date given', 'যেদিন দিয়েছেন') }}</label><input type="date" class="form-control" name="rec_date" value="{{ r.rec_date }}" max="{{ today }}" required></div>
+      <div class="form-group"><label class="form-label">{{ T('Cost (৳)', 'খরচ (৳)') }}</label><input type="number" class="form-control" name="cost" min="0" step="0.01" value="{{ '%g' % r.cost }}" inputmode="decimal"></div>
+      <div class="form-group"><label class="form-label">{{ T('Next due (optional)', 'পরেরবার কবে (ঐচ্ছিক)') }}</label><input type="date" class="form-control" name="next_due" value="{{ r.next_due }}"></div>
+      <div class="form-group"><label class="form-label">{{ T('Note (optional)', 'নোট (ঐচ্ছিক)') }}</label><input class="form-control" name="note" maxlength="200" value="{{ r.note }}"></div>
+
+      {% else %}
+      <div class="form-group"><label class="form-label">{{ T('Date', 'তারিখ') }}</label><input type="date" class="form-control" name="rec_date" value="{{ r.rec_date }}" min="{{ b.start_date }}" max="{{ today }}" required></div>
+      <div class="form-group"><label class="form-label">{{ T('How many birds you weighed', 'কতটা পাখি ওজন করেছেন') }}</label><input type="number" class="form-control" name="sample_n" min="1" value="{{ r.sample_n }}" required inputmode="numeric"></div>
+      <div class="form-group"><label class="form-label">{{ T('Their average weight (grams)', 'তাদের গড় ওজন (গ্রাম)') }}</label><input type="number" class="form-control" name="avg_g" min="1" step="1" value="{{ '%g' % r.avg_g }}" required inputmode="numeric"></div>
+      {% endif %}
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px">
+        <button class="btn btn-primary" type="submit"><i class="fas fa-check"></i> {{ T('Save changes', 'পরিবর্তন সংরক্ষণ') }}</button>
+        <a class="btn" style="background:var(--bg-card);border:1px solid var(--border);color:var(--text);text-decoration:none" href="{{ url_for('poultry.batch_page', bid=b.id, tab=tab) }}">{{ T('Cancel', 'বাতিল') }}</a>
+      </div>
+    </form>
+    <div style="font-size:12.5px;color:var(--muted);margin-top:12px">{{ T('Editing needs the internet. Totals and profit are recalculated from the corrected record.', 'সম্পাদনার জন্য ইন্টারনেট লাগবে। সংশোধিত রেকর্ড থেকে মোট ও লাভের হিসাব নতুন করে হবে।') }}</div>
+  </div>
+</div>
+{% endblock %}

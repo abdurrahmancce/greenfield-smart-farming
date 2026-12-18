@@ -20,7 +20,28 @@
       try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {}
     }).catch(function () {});
   }
-  function later() { (window.requestIdleCallback || function (f) { setTimeout(f, 3000); })(run); }
+  // Poultry batches: opening the list or a batch while online saves every tab of the open batches (at most every 10 minutes),
+  // so the daily record can be written in the shed with no signal (entries wait on the phone and sync later).
+  var PKEY = 'gf_warm_pl_' + uid, TABS = ['overview', 'daily', 'money', 'health', 'weights'];
+  function poultryUrls() {
+    var el = document.getElementById('gf-poultry-ids'); if (!el) return [];
+    var ids = (el.getAttribute('data-ids') || '').split(',').filter(function (x) { return /^\d{1,9}$/.test(x); }).slice(0, 8), out = [];
+    ids.forEach(function (id) { out.push('/poultry/' + id); TABS.forEach(function (t) { out.push('/poultry/' + id + '?tab=' + t); }); });
+    return out;
+  }
+  function runPoultry() {
+    var urls = poultryUrls();
+    if (!urls.length || navigator.onLine === false) return;
+    try { if (Date.now() - Number(localStorage.getItem(PKEY) || 0) < 600000) return; } catch (e) {}
+    if (navigator.connection && navigator.connection.saveData) return;
+    navigator.serviceWorker.ready.then(function (reg) {
+      var w = navigator.serviceWorker.controller || reg.active;
+      if (!w) return;
+      w.postMessage({ type: 'warm', urls: urls });
+      try { localStorage.setItem(PKEY, String(Date.now())); } catch (e) {}
+    }).catch(function () {});
+  }
+  function later() { (window.requestIdleCallback || function (f) { setTimeout(f, 3000); })(function () { run(); runPoultry(); }); }
   if (document.readyState === 'complete') setTimeout(later, 2500); else window.addEventListener('load', function () { setTimeout(later, 2500); });
   window.addEventListener('online', function () { setTimeout(run, 2000); });
 })();

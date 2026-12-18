@@ -6,11 +6,12 @@ after defining them. SQL is written out in full (no string building) so it can b
 """
 from datetime import timedelta
 
-from flask import Blueprint, Response, abort
+from flask import Blueprint, Response, abort, jsonify
 
 bp = Blueprint("poultry", __name__)
 
 from app import (  # noqa: E402
+    _claim_cid,
     clip,
     current_user,
     flash,
@@ -197,12 +198,48 @@ def edit_batch(bid):
     start = valid_date(f.get("start_date")) or b["start_date"]
     count = to_int(f.get("count"), 1, 1000000, b["initial_count"])
     price = to_float(f.get("chick_price"), 0, 100000, b["chick_cost"])
+    problem = _batch_conflict(conn, uid, b, start, count)
+    if problem:
+        conn.close()
+        flash(problem, "error")
+        return _back(bid, "overview")
     conn.execute("UPDATE poultry_batches SET name=?, kind=?, start_date=?, initial_count=?, chick_cost=?, notes=? "
                  "WHERE id=? AND user_id=?", (name, kind, start, count, price, clip(f.get("notes"), 300), bid, uid))
     conn.commit()
     conn.close()
     flash(_t("Batch updated.", "ব্যাচ হালনাগাদ হয়েছে।"), "success")
     return _back(bid, "overview")
+
+
+def _batch_conflict(conn, uid, b, start, count):
+    """Changing the start date or the number of birds must not leave records that no longer make sense."""
+    if start > _today().isoformat():
+        return _t("The start date cannot be in the future.", "শুরুর তারিখ ভবিষ্যতের হতে পারে না।")
+    s = _summary(conn, uid, b)
+    used = s["deaths"] + s["sold_birds"]
+    if count < used:
+        return _t("%d birds are already recorded as dead or sold, so the number of birds cannot be less than that."
+                  % used, "ইতিমধ্যে %d টি পাখি মৃত বা বিক্রি লেখা আছে, তাই পাখির সংখ্যা এর কম হতে পারে না।" % used)
+    firsts = [
+        conn.execute("SELECT MIN(log_date) FROM poultry_logs WHERE batch_id=? AND user_id=?", (b["id"], uid)).fetchone()[0],
+        conn.execute("SELECT MIN(rec_date) FROM poultry_weights WHERE batch_id=? AND user_id=?", (b["id"], uid)).fetchone()[0],
+        conn.execute("SELECT MIN(rec_date) FROM poultry_money WHERE batch_id=? AND user_id=? AND type='income' AND category='birds'",
+                     (b["id"], uid)).fetchone()[0],
+    ]
+    firsts = [d for d in firsts if d]
+    if firsts and start > min(firsts):
+        return _t("A record is dated %s, before this start date. Edit or delete it first." % min(firsts),
+                  "%s তারিখের একটা রেকর্ড এই শুরুর তারিখের আগে। আগে সেটা সম্পাদনা বা মুছুন।" % min(firsts))
+    early = [
+        conn.execute("SELECT MIN(rec_date) FROM poultry_money WHERE batch_id=? AND user_id=?", (b["id"], uid)).fetchone()[0],
+        conn.execute("SELECT MIN(rec_date) FROM poultry_health WHERE batch_id=? AND user_id=?", (b["id"], uid)).fetchone()[0],
+    ]
+    early = [d for d in early if d]
+    limit = (pc._d(start) - timedelta(days=30)).isoformat()
+    if early and limit > min(early):
+        return _t("A cost or health record is dated %s, more than 30 days before this start date. Edit or delete it first."
+                  % min(early), "%s তারিখের একটা খরচ বা স্বাস্থ্য রেকর্ড শুরুর তারিখের ৩০ দিনের বেশি আগে। আগে সেটা সম্পাদনা বা মুছুন।" % min(early))
+    return None
 
 
 @bp.route("/poultry/<int:bid>/close", methods=["POST"])
@@ -249,121 +286,284 @@ def delete_batch(bid):
 
 
 # ── records ───────────────────────────────────────────────────────
-def _bad_date(from_start=False):
+# One "saver" per kind. The normal forms, the offline queue (/api/offline/sync) and the edit page all use the same
+# function, so every rule is written once. A saver returns (ok, message); with rid it edits that row, otherwise
+# it adds one (an offline entry carries a random "cid" so a retry can never be saved twice).
+def _nf(en, bn):
+    return False, _t(en, bn)
+
+
+def _date_msg(from_start=False):
     if from_start:
-        flash(_t("Please pick a date from the day the birds arrived up to today.",
-                 "পাখি আসার দিন থেকে আজ পর্যন্ত যেকোনো তারিখ দিন।"), "error")
-        return
-    flash(_t("Please pick a real date: not in the future and not long before the flock arrived.",
-             "সঠিক তারিখ দিন: ভবিষ্যতের নয়, আর পাখি আসার অনেক আগেরও নয়।"), "error")
+        return _t("Please pick a date from the day the birds arrived up to today.",
+                  "পাখি আসার দিন থেকে আজ পর্যন্ত যেকোনো তারিখ দিন।")
+    return _t("Please pick a real date: not in the future and not long before the flock arrived.",
+              "সঠিক তারিখ দিন: ভবিষ্যতের নয়, আর পাখি আসার অনেক আগেরও নয়।")
 
 
-def _full():
-    flash(_t("This batch already has the maximum number of records of this kind.",
-             "এই ব্যাচে এই ধরনের রেকর্ডের সর্বোচ্চ সংখ্যা হয়ে গেছে।"), "error")
+def _full_msg():
+    return _t("This batch already has the maximum number of records of this kind.",
+              "এই ব্যাচে এই ধরনের রেকর্ডের সর্বোচ্চ সংখ্যা হয়ে গেছে।")
 
 
-@bp.route("/poultry/<int:bid>/log", methods=["POST"])
-@login_required
-def add_log(bid):
-    uid = current_user()["id"]
-    conn = get_db()
-    b = _batch(conn, uid, bid)
-    f = request.form
+_OLD = {
+    "log": "SELECT * FROM poultry_logs WHERE id=? AND batch_id=? AND user_id=?",
+    "money": "SELECT * FROM poultry_money WHERE id=? AND batch_id=? AND user_id=?",
+    "health": "SELECT * FROM poultry_health WHERE id=? AND batch_id=? AND user_id=?",
+    "weight": "SELECT * FROM poultry_weights WHERE id=? AND batch_id=? AND user_id=?",
+}
+
+
+def _old_row(conn, kind, uid, bid, rid):
+    return conn.execute(_OLD[kind], (rid, bid, uid)).fetchone()
+
+
+def _find_batch(conn, uid, raw):
+    try:
+        bid = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return conn.execute("SELECT * FROM poultry_batches WHERE id=? AND user_id=?", (bid, uid)).fetchone()
+
+
+def _start(conn, uid, f, kind, rid):
+    """Common first step: the batch (must be the user's) and, when editing, the old row."""
+    b = _find_batch(conn, uid, f.get("bid"))
+    if not b:
+        return None, None, _nf("Batch not found.", "ব্যাচ পাওয়া যায়নি।")
+    old = None
+    if rid is not None:
+        old = _old_row(conn, kind, uid, b["id"], rid)
+        if not old:
+            return b, None, _nf("Record not found.", "রেকর্ড পাওয়া যায়নি।")
+    return b, old, None
+
+
+def _new_entry(conn, uid, f):
+    """None = go ahead and insert; otherwise the (ok, message) to return (a repeated offline entry is not an error)."""
+    claim = _claim_cid(conn, uid, f.get("cid"))
+    if claim is None:
+        return _nf("This entry has a bad id.", "এই এন্ট্রির আইডি ঠিক নেই।")
+    if claim is False:
+        return True, _t("Already saved.", "আগেই সংরক্ষিত।")
+    return None
+
+
+def _saved():
+    return True, _t("Saved.", "সংরক্ষিত।")
+
+
+def save_log(conn, uid, f, rid=None):
+    b, old, err = _start(conn, uid, f, "log", rid)
+    if err:
+        return err
+    bid = b["id"]
     day = _date_for(b, f.get("log_date"), from_start=True)
     deaths = to_int(f.get("deaths"), 0, 1000000, 0)
     feed = to_float(f.get("feed_kg"), 0, 100000, 0.0)
     eggs = to_int(f.get("eggs"), 0, 10000000, 0) if b["kind"] not in pc.NO_EGG_KINDS else 0
+    note = clip(f.get("note"), 200)
     if not day:
-        conn.close(); _bad_date(True); return _back(bid, "daily")
-    if _row_count(conn, "log", uid, bid) >= MAX_ROWS:
-        conn.close(); _full(); return _back(bid, "daily")
-    s = _summary(conn, uid, b)
-    if deaths > max(s["alive"], 0):
-        conn.close()
-        flash(_t("You entered more deaths than birds alive (%d alive)." % max(s["alive"], 0),
-                 "জীবিত পাখির (%d টি) চেয়ে বেশি মৃত্যু লিখেছেন।" % max(s["alive"], 0)), "error")
-        return _back(bid, "daily")
-    if not (deaths or feed or eggs or clip(f.get("note"), 200)):
-        conn.close()
-        flash(_t("Nothing to save: enter deaths, feed, eggs or a note.", "সংরক্ষণের কিছু নেই: মৃত্যু, খাবার, ডিম বা নোট লিখুন।"), "error")
-        return _back(bid, "daily")
-    conn.execute("INSERT INTO poultry_logs (user_id,batch_id,log_date,deaths,feed_kg,eggs,note) VALUES (?,?,?,?,?,?,?)",
-                 (uid, bid, day, deaths, feed, eggs, clip(f.get("note"), 200)))
+        return False, _date_msg(True)
+    if old is None and _row_count(conn, "log", uid, bid) >= MAX_ROWS:
+        return False, _full_msg()
+    alive = max(_summary(conn, uid, b)["alive"], 0) + (int(old["deaths"] or 0) if old else 0)
+    if deaths > alive:
+        return _nf("You entered more deaths than birds alive (%d alive)." % alive,
+                   "জীবিত পাখির (%d টি) চেয়ে বেশি মৃত্যু লিখেছেন।" % alive)
+    if not (deaths or feed or eggs or note):
+        return _nf("Nothing to save: enter deaths, feed, eggs or a note.", "সংরক্ষণের কিছু নেই: মৃত্যু, খাবার, ডিম বা নোট লিখুন।")
+    if old is None:
+        stop = _new_entry(conn, uid, f)
+        if stop:
+            return stop
+        conn.execute("INSERT INTO poultry_logs (user_id,batch_id,log_date,deaths,feed_kg,eggs,note) VALUES (?,?,?,?,?,?,?)",
+                     (uid, bid, day, deaths, feed, eggs, note))
+    else:
+        conn.execute("UPDATE poultry_logs SET log_date=?, deaths=?, feed_kg=?, eggs=?, note=? WHERE id=? AND batch_id=? AND user_id=?",
+                     (day, deaths, feed, eggs, note, rid, bid, uid))
     conn.commit()
-    conn.close()
-    flash(_t("Saved.", "সংরক্ষিত।"), "success")
-    return _back(bid, "daily")
+    return _saved()
 
 
-@bp.route("/poultry/<int:bid>/money", methods=["POST"])
-@login_required
-def add_money(bid):
-    uid = current_user()["id"]
-    conn = get_db()
-    b = _batch(conn, uid, bid)
-    f = request.form
-    typ = f.get("type") if f.get("type") in ("expense", "income") else None
+def save_money(conn, uid, f, rid=None):
+    b, old, err = _start(conn, uid, f, "money", rid)
+    if err:
+        return err
+    bid = b["id"]
+    typ = old["type"] if old else (f.get("type") if f.get("type") in ("expense", "income") else None)
     cats = pc.EXPENSE_CATS if typ == "expense" else pc.INCOME_CATS
     cat = f.get("category") if f.get("category") in cats else None
-    bird_sale = typ == "income" and f.get("category") == "birds"
+    bird_sale = typ == "income" and cat == "birds"
     day = _date_for(b, f.get("rec_date"), from_start=bird_sale)
     amount = to_float(f.get("amount"), 0, 1e9)
     qty = to_float(f.get("qty"), 0, 1e9, 0.0)
     weight_kg = to_float(f.get("weight_kg"), 0, 1e6, 0.0) if bird_sale else 0.0
-    tab = "money"
+    note = clip(f.get("note"), 200)
     if not typ or not cat or amount is None or amount <= 0:
-        conn.close()
-        flash(_t("Choose a category and enter an amount greater than zero.", "ধরন বেছে শূন্যের বেশি টাকার অঙ্ক লিখুন।"), "error")
-        return _back(bid, tab)
+        return _nf("Choose a category and enter an amount greater than zero.", "ধরন বেছে শূন্যের বেশি টাকার অঙ্ক লিখুন।")
     if not day:
-        conn.close(); _bad_date(bird_sale); return _back(bid, tab)
-    if _row_count(conn, "money", uid, bid) >= MAX_ROWS:
-        conn.close(); _full(); return _back(bid, tab)
-    if typ == "income" and cat == "birds":
-        s = _summary(conn, uid, b)
-        if qty < 1 or int(qty) > max(s["alive"], 0):
-            conn.close()
-            flash(_t("For birds sold, enter how many (no more than the %d alive)." % max(s["alive"], 0),
-                     "পাখি বিক্রির সংখ্যা লিখুন (জীবিত %d টির বেশি নয়)।" % max(s["alive"], 0)), "error")
-            return _back(bid, tab)
+        return False, _date_msg(bird_sale)
+    if old is None and _row_count(conn, "money", uid, bid) >= MAX_ROWS:
+        return False, _full_msg()
+    if bird_sale:
+        back = int(pc._f(old["qty"])) if (old and old["type"] == "income" and old["category"] == "birds") else 0
+        alive = max(_summary(conn, uid, b)["alive"], 0) + back
+        if qty < 1 or int(qty) > alive:
+            return _nf("For birds sold, enter how many (no more than the %d alive)." % alive,
+                       "পাখি বিক্রির সংখ্যা লিখুন (জীবিত %d টির বেশি নয়)।" % alive)
         qty = float(int(qty))
-    conn.execute("INSERT INTO poultry_money (user_id,batch_id,rec_date,type,category,qty,weight_kg,amount,note) VALUES (?,?,?,?,?,?,?,?,?)",
-                 (uid, bid, day, typ, cat, qty, weight_kg, amount, clip(f.get("note"), 200)))
+    if old is None:
+        stop = _new_entry(conn, uid, f)
+        if stop:
+            return stop
+        conn.execute("INSERT INTO poultry_money (user_id,batch_id,rec_date,type,category,qty,weight_kg,amount,note) VALUES (?,?,?,?,?,?,?,?,?)",
+                     (uid, bid, day, typ, cat, qty, weight_kg, amount, note))
+    else:
+        conn.execute("UPDATE poultry_money SET rec_date=?, category=?, qty=?, weight_kg=?, amount=?, note=? "
+                     "WHERE id=? AND batch_id=? AND user_id=?", (day, cat, qty, weight_kg, amount, note, rid, bid, uid))
     conn.commit()
-    conn.close()
-    flash(_t("Saved.", "সংরক্ষিত।"), "success")
-    return _back(bid, tab)
+    return _saved()
 
 
-@bp.route("/poultry/<int:bid>/health", methods=["POST"])
-@login_required
-def add_health(bid):
-    uid = current_user()["id"]
-    conn = get_db()
-    b = _batch(conn, uid, bid)
-    f = request.form
+def save_health(conn, uid, f, rid=None):
+    b, old, err = _start(conn, uid, f, "health", rid)
+    if err:
+        return err
+    bid = b["id"]
     kind = f.get("kind") if f.get("kind") in pc.HEALTH_KINDS else None
     name = clip(f.get("name"), 80)
     day = _date_for(b, f.get("rec_date"))
     cost = to_float(f.get("cost"), 0, 1e9, 0.0)
     raw_due = (f.get("next_due") or "").strip()
     due = _date_for(b, raw_due, future_ok=True) if raw_due else ""
+    note = clip(f.get("note"), 200)
     if not kind or not name:
-        conn.close()
-        flash(_t("Choose the kind and write the name (for example the vaccine's name from its packet).",
-                 "ধরন বেছে নাম লিখুন (যেমন টিকার প্যাকেটে লেখা নাম)।"), "error")
-        return _back(bid, "health")
+        return _nf("Choose the kind and write the name (for example the vaccine's name from its packet).",
+                   "ধরন বেছে নাম লিখুন (যেমন টিকার প্যাকেটে লেখা নাম)।")
     if not day or (raw_due and not due):
-        conn.close(); _bad_date(); return _back(bid, "health")
-    if _row_count(conn, "health", uid, bid) >= MAX_ROWS:
-        conn.close(); _full(); return _back(bid, "health")
-    conn.execute("INSERT INTO poultry_health (user_id,batch_id,rec_date,kind,name,cost,next_due,note) VALUES (?,?,?,?,?,?,?,?)",
-                 (uid, bid, day, kind, name, cost, due or "", clip(f.get("note"), 200)))
+        return False, _date_msg()
+    if old is None and _row_count(conn, "health", uid, bid) >= MAX_ROWS:
+        return False, _full_msg()
+    if old is None:
+        stop = _new_entry(conn, uid, f)
+        if stop:
+            return stop
+        conn.execute("INSERT INTO poultry_health (user_id,batch_id,rec_date,kind,name,cost,next_due,note) VALUES (?,?,?,?,?,?,?,?)",
+                     (uid, bid, day, kind, name, cost, due or "", note))
+    else:
+        done = old["done"] if (due or "") == (old["next_due"] or "") else 0     # a new due date brings the reminder back
+        conn.execute("UPDATE poultry_health SET rec_date=?, kind=?, name=?, cost=?, next_due=?, done=?, note=? "
+                     "WHERE id=? AND batch_id=? AND user_id=?", (day, kind, name, cost, due or "", done, note, rid, bid, uid))
     conn.commit()
-    conn.close()
-    flash(_t("Saved.", "সংরক্ষিত।"), "success")
-    return _back(bid, "health")
+    return _saved()
+
+
+def save_weight(conn, uid, f, rid=None):
+    b, old, err = _start(conn, uid, f, "weight", rid)
+    if err:
+        return err
+    bid = b["id"]
+    day = _date_for(b, f.get("rec_date"), from_start=True)
+    n = to_int(f.get("sample_n"), 1, 100000)
+    avg = to_float(f.get("avg_g"), 1, 20000)
+    if not day:
+        return False, _date_msg(True)
+    if n is None or avg is None:
+        return _nf("Enter how many birds you weighed and their average weight in grams.",
+                   "কতটা পাখি ওজন করেছেন আর গড় ওজন (গ্রামে) লিখুন।")
+    if old is None and _row_count(conn, "weight", uid, bid) >= MAX_ROWS:
+        return False, _full_msg()
+    if old is None:
+        stop = _new_entry(conn, uid, f)
+        if stop:
+            return stop
+        conn.execute("INSERT INTO poultry_weights (user_id,batch_id,rec_date,sample_n,avg_g) VALUES (?,?,?,?,?)",
+                     (uid, bid, day, n, avg))
+    else:
+        conn.execute("UPDATE poultry_weights SET rec_date=?, sample_n=?, avg_g=? WHERE id=? AND batch_id=? AND user_id=?",
+                     (day, n, avg, rid, bid, uid))
+    conn.commit()
+    return _saved()
+
+
+SAVERS = {"log": (save_log, "daily"), "money": (save_money, "money"), "health": (save_health, "health"),
+          "weight": (save_weight, "weights")}
+
+
+def _add(bid, kind):
+    uid = current_user()["id"]
+    saver, tab = SAVERS[kind]
+    conn = get_db()
+    try:
+        _batch(conn, uid, bid)                         # 404 for somebody else's batch
+        f = dict(request.form.items())
+        f["bid"] = bid                                 # the address decides the batch, never a form field
+        ok, msg = saver(conn, uid, f)
+    finally:
+        conn.close()
+    if request.headers.get("X-GF-Fetch"):              # sent by the offline-aware script
+        return jsonify({"ok": ok, "msg": msg}), (200 if ok else 400)
+    flash(msg, "success" if ok else "error")
+    return _back(bid, tab)
+
+
+@bp.route("/poultry/<int:bid>/log", methods=["POST"])
+@login_required
+def add_log(bid):
+    return _add(bid, "log")
+
+
+@bp.route("/poultry/<int:bid>/money", methods=["POST"])
+@login_required
+def add_money(bid):
+    return _add(bid, "money")
+
+
+@bp.route("/poultry/<int:bid>/health", methods=["POST"])
+@login_required
+def add_health(bid):
+    return _add(bid, "health")
+
+
+@bp.route("/poultry/<int:bid>/weight", methods=["POST"])
+@login_required
+def add_weight(bid):
+    return _add(bid, "weight")
+
+
+@bp.route("/poultry/<int:bid>/row/<kind>/<int:rid>/edit", methods=["GET", "POST"])
+@login_required
+def edit_row(bid, kind, rid):
+    """Fix a wrong record. Same rules as adding one; internet is needed (it cannot be queued)."""
+    if kind not in SAVERS:
+        abort(404)
+    uid = current_user()["id"]
+    saver, tab = SAVERS[kind]
+    conn = get_db()
+    try:
+        b = _batch(conn, uid, bid)
+        old = _old_row(conn, kind, uid, bid, rid)
+        if not old:
+            abort(404)
+        if request.method == "POST":
+            f = dict(request.form.items())
+            f["bid"] = bid
+            ok, msg = saver(conn, uid, f, rid)
+        else:
+            ok = msg = None
+    finally:
+        conn.close()
+    if request.method == "POST":
+        if ok:
+            flash(_t("Record updated.", "রেকর্ড হালনাগাদ হয়েছে।"), "success")
+            return _back(bid, tab)
+        flash(msg, "error")
+        return redirect(url_for("poultry.edit_row", bid=bid, kind=kind, rid=rid))
+    return render_template("poultry_edit.html", b=b, kind=kind, r=old, tab=tab, today=_today().isoformat(),
+                           egg_ok=b["kind"] not in pc.NO_EGG_KINDS, label=pc.label, exp_cats=pc.EXPENSE_CATS,
+                           exp_label=pc.EXPENSE_LABEL, inc_cats=pc.INCOME_CATS, inc_label=pc.INCOME_LABEL,
+                           health_kinds=pc.HEALTH_KINDS, health_label=pc.HEALTH_LABEL)
 
 
 @bp.route("/poultry/<int:bid>/health/<int:rid>/done", methods=["POST"])
@@ -378,33 +578,6 @@ def health_done(bid, rid):
     flash(_t("Marked as done. Add a new record for the date it was actually given.",
              "সম্পন্ন চিহ্নিত হয়েছে। আসলে যেদিন দিয়েছেন সেদিনের নতুন রেকর্ড যোগ করুন।"), "success")
     return _back(bid, request.form.get("tab") or "health")
-
-
-@bp.route("/poultry/<int:bid>/weight", methods=["POST"])
-@login_required
-def add_weight(bid):
-    uid = current_user()["id"]
-    conn = get_db()
-    b = _batch(conn, uid, bid)
-    f = request.form
-    day = _date_for(b, f.get("rec_date"), from_start=True)
-    n = to_int(f.get("sample_n"), 1, 100000)
-    avg = to_float(f.get("avg_g"), 1, 20000)
-    if not day:
-        conn.close(); _bad_date(True); return _back(bid, "weights")
-    if n is None or avg is None:
-        conn.close()
-        flash(_t("Enter how many birds you weighed and their average weight in grams.",
-                 "কতটা পাখি ওজন করেছেন আর গড় ওজন (গ্রামে) লিখুন।"), "error")
-        return _back(bid, "weights")
-    if _row_count(conn, "weight", uid, bid) >= MAX_ROWS:
-        conn.close(); _full(); return _back(bid, "weights")
-    conn.execute("INSERT INTO poultry_weights (user_id,batch_id,rec_date,sample_n,avg_g) VALUES (?,?,?,?,?)",
-                 (uid, bid, day, n, avg))
-    conn.commit()
-    conn.close()
-    flash(_t("Saved.", "সংরক্ষিত।"), "success")
-    return _back(bid, "weights")
 
 
 @bp.route("/poultry/<int:bid>/row/<kind>/<int:rid>/delete", methods=["POST"])

@@ -1,5 +1,5 @@
 /* GreenField offline entries.
- * Expense, irrigation, note and growth forms are saved on the phone when there is no network (or the server
+ * Expense, irrigation, note, growth and poultry (daily record, cost/sale, vaccine, weight) forms are saved on the phone when there is no network (or the server
  * does not answer), and sent to /api/offline/sync as soon as the connection is back.
  * - Each entry has a random id (cid): a retry can never create a duplicate on the server.
  * - Entries are tagged with the signed-in user; they are only ever sent for that same user.
@@ -62,6 +62,8 @@
     if (/\/irrigation\/add$/.test(a)) return 'irrigation';
     if (/\/notes\/add$/.test(a)) return 'note';
     if (/\/growth\/add$/.test(a)) return 'growth';
+    var pm = a.match(/\/poultry\/(\d+)\/(log|money|health|weight)$/);
+    if (pm) return 'poultry_' + pm[2];
     return null;
   }
   function enqueue(kind, f, cid) {
@@ -81,6 +83,7 @@
     if (!kind || ev.defaultPrevented || !form.checkValidity()) return;
     ev.preventDefault();
     var f = formData(form), cid = newId(); f.cid = cid;
+    var pb = (form.getAttribute('action') || '').match(/\/poultry\/(\d+)\//); if (pb) f.bid = pb[1];   // which batch (the server re-checks it is yours)
     var btn = form.querySelector('[type=submit]'); if (btn) btn.disabled = true;
     var done = function () { window.location.href = window.location.pathname + window.location.search; };
     var queueIt = function () { enqueue(kind, f, cid); if (btn) btn.disabled = false; form.reset(); };
@@ -125,7 +128,7 @@
         paint();
         if ((res.done || []).length) toast(T.synced(res.done.length), 5000);
         if ((res.rejected || []).length) toast(T.bad(res.rejected.length), 8000);
-        if ((res.done || []).length && /\/(expenses|irrigation|notes|growth)$/.test(location.pathname)) setTimeout(function () { location.reload(); }, 1200);
+        if ((res.done || []).length && /\/(expenses|irrigation|notes|growth)$|\/poultry\/\d+$/.test(location.pathname)) setTimeout(function () { location.reload(); }, 1200);
       })
       .catch(function () { /* try again later */ })
       .then(function () { busy = false; });

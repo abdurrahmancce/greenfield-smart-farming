@@ -3955,7 +3955,10 @@ from routes.irrigation import bp as _irrigation_bp  # noqa: E402
 app.register_blueprint(_growth_bp)
 app.register_blueprint(_irrigation_bp)
 from routes.poultry import bp as _poultry_bp      # noqa: E402
+from routes.poultry import save_log as _pl_log, save_money as _pl_money, save_health as _pl_health, save_weight as _pl_weight  # noqa: E402
 app.register_blueprint(_poultry_bp)
+# Poultry entries written with no network are replayed through the very same savers (same rules, same duplicate guard).
+OFFLINE_SAVERS.update({"poultry_log": _pl_log, "poultry_money": _pl_money, "poultry_health": _pl_health, "poultry_weight": _pl_weight})
 
 
 # ── Entry ─────────────────────────────────────────────────────────

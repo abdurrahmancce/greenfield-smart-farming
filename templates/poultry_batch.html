@@ -2,6 +2,7 @@
 {% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
 {% macro taka(v) %}৳{{ '{:,.0f}'.format(v) }}{% endmacro %}
 {% macro del_btn(kind, rid) %}
+<a class="pb-x pb-edit" href="{{ url_for('poultry.edit_row', bid=b.id, kind=kind, rid=rid) }}" title="{{ T('Edit', 'সম্পাদনা') }}" aria-label="{{ T('Edit', 'সম্পাদনা') }}"><i class="fas fa-pen"></i></a>
 <form method="POST" action="{{ url_for('poultry.delete_row', bid=b.id, kind=kind, rid=rid) }}" data-confirm="{{ T('Delete this record?', 'এই রেকর্ড মুছবেন?') }}" style="display:inline">
   <button class="pb-x" type="submit" title="{{ T('Delete', 'মুছুন') }}" aria-label="{{ T('Delete', 'মুছুন') }}"><i class="fas fa-trash"></i></button>
 </form>
@@ -27,6 +28,7 @@
 .pb-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
 .pb-wrap{overflow-x:auto}
 .pb-x{background:none;border:none;color:#E53935;cursor:pointer;padding:4px 6px}
+.pb-edit{color:var(--primary,#2E7D32);display:inline-block;text-decoration:none}
 .pb-gain{color:#43A047}.pb-loss{color:#E53935}
 .pb-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
 .pb-due{border-left:4px solid #FB8C00;background:rgba(251,140,0,.12);border-radius:8px;padding:10px 14px;margin-bottom:8px;font-size:13.5px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
@@ -46,6 +48,7 @@
 {% endblock %}
 
 {% block content %}
+<div id="gf-poultry-ids" data-ids="{{ b.id }}" hidden></div>
 <p style="margin:0 0 12px"><a href="{{ url_for('poultry.poultry_page') }}" style="color:var(--p-light);text-decoration:none;font-size:13.5px">← {{ T('All batches', 'সব ব্যাচ') }}</a>
   {% if b.status == 'closed' %}<span class="pl-pill" style="margin-left:8px;font-size:11px;border:1px solid var(--border);border-radius:99px;padding:2px 9px;color:var(--muted)">{{ T('Closed', 'বন্ধ') }} {{ b.closed_date }}</span>{% endif %}</p>
 

@@ -1,4 +1,4 @@
-/* GreenField Service Worker v12
+/* GreenField Service Worker v13
  *
  * Served from /sw.js (site root) so it really controls every page.
  *  - Pages: network first, but if the server is slow (Render free tier waking up)
@@ -11,7 +11,7 @@
  *  - The app asks us to save the main pages in the background while online ('warm'), so they open offline
  *    even if the farmer never visited them.
  */
-const VERSION = 'v12';
+const VERSION = 'v13';
 const STATIC = 'gf-static-' + VERSION;
 const PAGES = 'gf-pages-' + VERSION;
 const SLOW_MS = 3500;               // after this, prefer the saved copy of a page (if it is under 12 h old)
@@ -19,6 +19,8 @@ const FRESH_MS = 12 * 3600 * 1000;  // a copy younger than this may replace a sl
 const MAX_OFFLINE_MS = 30 * 24 * 3600 * 1000;   // a copy is kept this long for use when there is no network at all
 const WARM_OK = ['/dashboard','/farms','/notes','/growth','/irrigation','/expenses','/market','/calendar','/forecast',
                  '/planner','/weather','/analytics','/disease','/fertilizer','/poultry','/updates'];
+// Poultry batch pages (one per batch and tab) are saved too, so a farmer can open a batch and write the day's record with no signal.
+const POULTRY_OK = /^\/poultry(\/\d{1,9}(\?tab=(overview|daily|money|health|weights))?)?$/;
 const bc = ('BroadcastChannel' in self) ? new BroadcastChannel('gf-sw') : null;
 
 const PRECACHE = [
@@ -154,7 +156,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('message', e => {
   const d = e.data || {};
   if (d.type !== 'warm' || !Array.isArray(d.urls)) return;
-  const urls = d.urls.filter(u => WARM_OK.includes(u));       // only our own known pages, never anything the page sends
+  const urls = d.urls.filter(u => typeof u === 'string' && (WARM_OK.includes(u) || POULTRY_OK.test(u))).slice(0, 60);       // only our own known pages, never anything the page sends
   e.waitUntil((async () => {
     const pages = await caches.open(PAGES);
     let saved = 0;
