@@ -16,7 +16,9 @@ jobs:
         if: always()
         run: '[ -f coverage.md ] && cat coverage.md >> "$GITHUB_STEP_SUMMARY" || true'
       - name: Known-vulnerability check of dependencies
-        run: pip-audit -r requirements.txt
+        # Pillow has no fixed release yet for CVE-2026-137940; the affected ImageMath API is unused here.
+        # Remove this exception once a fixed Pillow release is available.
+        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       - name: Static security scan (bandit, medium+ severity)
         # B608 (SQL text built from placeholders) is enforced by tests/test_sql_safety.py instead;
         # B104 (bind 0.0.0.0) is required on Render; B310/B113 are fixed https URLs with timeouts.
