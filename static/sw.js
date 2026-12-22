@@ -11,7 +11,7 @@
  *  - The app asks us to save the main pages in the background while online ('warm'), so they open offline
  *    even if the farmer never visited them.
  */
-const VERSION = 'v13';
+const VERSION = 'v14';
 const STATIC = 'gf-static-' + VERSION;
 const PAGES = 'gf-pages-' + VERSION;
 const SLOW_MS = 3500;               // after this, prefer the saved copy of a page (if it is under 12 h old)
@@ -30,6 +30,7 @@ const PRECACHE = [
   '/static/js/offline-sync.js',
   '/static/js/offline-warm.js',
   '/static/js/net-status.js',
+  '/static/js/notify.js',
   '/static/js/ui.js',
   '/static/js/updates.js',
   '/static/vendor/fontawesome/css/all.min.css',

@@ -5,12 +5,12 @@ bp = Blueprint("irrigation", __name__)
 
 from app import (
     _log,
-    OPENWEATHER_KEY,
     USE_POSTGRES,
     current_user,
     datetime,
     flash,
     get_db,
+    get_weather,
     jsonify,
     login_required,
     redirect,
@@ -37,19 +37,14 @@ def irrigation_page():
             JOIN farms f ON i.farm_id=f.id
             WHERE i.user_id={ph} ORDER BY i.date DESC LIMIT 50""", (uid,)
     ).fetchall()
-    # Weather suggestion
+    # Weather hint from the shared cached forecast (no extra call to the weather service on this page)
     weather_tip = ""
     try:
-        loc = "Chittagong"
-        resp = __import__("requests").get(
-            f"https://api.openweathermap.org/data/2.5/forecast?q={loc}&appid={OPENWEATHER_KEY}&units=metric&cnt=8",
-            timeout=5
-        ).json()
-        rain_soon = any(
-            "rain" in item.get("weather",[{}])[0].get("main","").lower()
-            for item in resp.get("list",[])[:4]
-        )
-        weather_tip = "🌧️ Rain expected in the next 24 hours — irrigation may not be needed." if rain_soon else "☀️ No rain expected — consider irrigating your crops."
+        wx = get_weather("Chittagong")
+        if wx.get("source") == "live" and wx.get("forecast"):
+            mm = round(sum(d.get("rain", 0) or 0 for d in wx["forecast"][:2]), 1)
+            weather_tip = ("\U0001F327\uFE0F Rain in the forecast for today and tomorrow (about %s mm): irrigation may not be needed." % mm
+                           if mm >= 1 else "\u2600\uFE0F No significant rain in the forecast for today and tomorrow.")
     except Exception:
         _log.debug("ignored error", exc_info=True)
     conn.close()

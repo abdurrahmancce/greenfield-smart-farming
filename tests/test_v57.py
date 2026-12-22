@@ -110,7 +110,7 @@ def test_weight_column_exists_after_migration(client):
 
 def test_changelog_has_v57_entry():
     import changelog
-    assert any("Poultry" in r["title"] and "report" in (r["title"] + r["text"]).lower() for r in changelog.RELEASES[-3:])
+    assert any("Poultry" in r["title"] and "report" in (r["title"] + r["text"]).lower() for r in changelog.RELEASES)
 
 
 def test_partly_weighed_sales_do_not_fake_a_feed_conversion():

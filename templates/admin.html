@@ -46,26 +46,33 @@
 
 <div class="card" id="plans" style="margin-bottom:16px"><div class="card-header"><h3 class="card-title">Plans: Free and Pro</h3></div>
   <div class="card-body">
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:0 0 10px;cursor:pointer"><input type="checkbox" id="gfSoundToggle" checked> Alert sound when a new Pro request arrives (stays on this device)</label>
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px">No money moves in the app. A person asks for Pro on the Plans page; you agree the details outside the app, then switch Pro on here for a number of days. Nothing is deleted when Pro ends.</p>
-    <div class="ad-grid" style="margin-bottom:14px">
+    <div class="ad-grid" data-live="admin-tiles" style="margin-bottom:14px">
       <div class="ad-tile"><b>{{ plan_data.pro|length }}</b><span>Pro running now</span></div>
       <div class="ad-tile"><b>{{ plan_data.requests|length }}</b><span>Open requests</span></div>
       <div class="ad-tile"><b>{{ plan_data.expired }}</b><span>Pro ended</span></div>
     </div>
-    <form method="POST" action="{{ url_for('plans.admin_grant') }}" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+    <form method="POST" action="{{ url_for('plans.admin_grant') }}" data-confirm="Switch Pro on for this e-mail?" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
       <input class="form-control" type="email" name="email" placeholder="user e-mail" required style="flex:2;min-width:200px">
       <select class="form-control" name="days" style="flex:1;min-width:110px">{% for d in plan_data.choices %}<option value="{{ d }}">{{ d }} days</option>{% endfor %}</select>
       <button class="btn btn-primary" type="submit">Switch Pro on</button>
     </form>
-    {% if plan_data.requests %}<div style="overflow-x:auto"><table class="table" style="width:100%"><thead><tr><th>Name</th><th>E-mail</th><th>Note</th><th>Asked</th><th></th></tr></thead><tbody>
-      {% for r in plan_data.requests %}<tr><td>{{ r.name }}</td><td>{{ r.email }}</td><td>{{ r.note }}</td><td>{{ r.created_at[:10] }}</td>
-        <td style="white-space:nowrap">{% for d in plan_data.choices %}<form method="POST" action="{{ url_for('plans.admin_grant') }}" style="display:inline"><input type="hidden" name="email" value="{{ r.email }}"><input type="hidden" name="days" value="{{ d }}"><button class="btn btn-primary" style="padding:3px 9px;font-size:12px" type="submit">{{ d }}d</button></form> {% endfor %}
+    <div data-live="admin-lists">
+    {% if plan_data.requests %}<div style="overflow-x:auto"><table class="table" style="width:100%"><thead><tr><th>Name</th><th>E-mail</th><th>Note</th><th>Waiting</th><th></th></tr></thead><tbody>
+      {% for r in plan_data.requests %}<tr><td>{{ r.name }}</td><td>{{ r.email }}</td><td>{{ r.note }}</td><td>{{ r.created_at[:10] }} · {{ r.days }} day{{ '' if r.days == 1 else 's' }}</td>
+        <td style="white-space:nowrap">{% for d in plan_data.choices %}<form method="POST" action="{{ url_for('plans.admin_grant') }}" data-confirm="Switch Pro on for {{ r.name }} for {{ d }} days?" style="display:inline"><input type="hidden" name="email" value="{{ r.email }}"><input type="hidden" name="days" value="{{ d }}"><button class="btn btn-primary" style="padding:3px 9px;font-size:12px" type="submit">{{ d }}d</button></form> {% endfor %}
         <form method="POST" action="{{ url_for('plans.admin_dismiss', rid=r.id) }}" style="display:inline"><button class="btn" style="padding:3px 9px;font-size:12px;background:var(--bg-card);border:1px solid var(--border);color:var(--text)" type="submit">Dismiss</button></form></td></tr>{% endfor %}
     </tbody></table></div>{% endif %}
+    {% if plan_data.recent %}<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px;color:var(--muted)">Last {{ plan_data.recent|length }} plan changes</summary>
+      <div style="overflow-x:auto;margin-top:8px"><table class="table" style="width:100%"><thead><tr><th>When</th><th>Action</th><th>Person</th><th>Detail</th></tr></thead><tbody>
+        {% for a in plan_data.recent %}<tr><td>{{ a.created_at }}</td><td>{{ 'Switched on' if a.action == 'plan_grant' else 'Switched off' }}</td><td>{{ a.target }}</td><td>{{ a.detail }}</td></tr>{% endfor %}
+      </tbody></table></div></details>{% endif %}
     {% if plan_data.pro %}<div style="overflow-x:auto;margin-top:12px"><table class="table" style="width:100%"><thead><tr><th>Pro user</th><th>E-mail</th><th>Until</th><th></th></tr></thead><tbody>
       {% for u in plan_data.pro %}<tr><td>{{ u.name }}</td><td>{{ u.email }}</td><td>{{ u.plan_until or 'until switched off' }}</td>
-        <td><form method="POST" action="{{ url_for('plans.admin_revoke') }}" style="display:inline"><input type="hidden" name="email" value="{{ u.email }}"><button class="btn" style="padding:3px 9px;font-size:12px;background:var(--bg-card);border:1px solid var(--border);color:#E53935" type="submit" data-confirm="Switch Pro off for this person?">Switch off</button></form></td></tr>{% endfor %}
+        <td><form method="POST" action="{{ url_for('plans.admin_revoke') }}" data-confirm="Switch Pro off for {{ u.name }}?" style="display:inline"><input type="hidden" name="email" value="{{ u.email }}"><button class="btn" style="padding:3px 9px;font-size:12px;background:var(--bg-card);border:1px solid var(--border);color:#E53935" type="submit">Switch off</button></form></td></tr>{% endfor %}
     </tbody></table></div>{% endif %}
+    </div>
   </div></div>
 <div class="card" style="margin-bottom:16px"><div class="card-header"><h3 class="card-title">Sign-ups, last 14 days</h3></div>
   <div class="card-body">

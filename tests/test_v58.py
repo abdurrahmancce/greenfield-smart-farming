@@ -165,7 +165,7 @@ def test_client_scripts_know_poultry():
     js = open("static/js/offline-sync.js", encoding="utf-8").read()
     assert "poultry_" in js and "f.bid" in js and "poultry\\/\\d+$" in js
     sw = open("static/sw.js", encoding="utf-8").read()
-    assert "POULTRY_OK" in sw and "const VERSION = 'v13'" in sw
+    assert "POULTRY_OK" in sw and int(re.search(r"const VERSION = 'v(\d+)'", sw).group(1)) >= 13
     warm = open("static/js/offline-warm.js", encoding="utf-8").read()
     assert "gf-poultry-ids" in warm and "runPoultry" in warm
     # the service worker only accepts exact poultry paths from the page

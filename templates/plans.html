@@ -23,6 +23,11 @@
 
 {% block content %}
 {% set lim = info.limits %}
+<div data-live="plans-top">
+{% for n in notices %}{% if n.kind == 'pro_on' %}
+<div role="status" style="background:rgba(67,160,71,.14);border:1px solid #43A047;border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:14.5px">
+  🎉 <strong>{{ T('Your Pro plan was switched on', 'আপনার Pro প্ল্যান চালু হয়েছে') }}</strong>{% if n.detail %} {{ T('and runs until', 'এবং চালু থাকবে') }} <strong>{{ n.detail }}</strong>{% endif %}. {{ T('Thank you for using GreenField.', 'গ্রিনফিল্ড ব্যবহার করার জন্য ধন্যবাদ।') }}
+</div>{% endif %}{% endfor %}
 <div class="pn-grid">
   <div class="pn-card {{ 'pro' if info.pro }}">
     <span class="pn-tag">{{ T('Your plan', 'আপনার প্ল্যান') }}</span>
@@ -34,15 +39,24 @@
   </div>
 
   <div class="pn-card">
+    {% if info.pro and not info.admin %}
+    <span class="pn-tag">{{ T('Renewing', 'নবায়ন') }}</span>
+    <ul>
+      <li>{{ T('Your Pro plan is on. Nothing to do until the end date.', 'আপনার Pro চালু আছে। শেষ তারিখের আগে কিছু করার নেই।') }}</li>
+      <li>{{ T('To keep it going, contact the team before it ends and agree the new days.', 'চালু রাখতে শেষ হওয়ার আগে টিমের সাথে যোগাযোগ করে নতুন দিন ঠিক করুন।') }}</li>
+    </ul>
+    {% else %}
     <span class="pn-tag">{{ T('How Pro is switched on', 'Pro কীভাবে চালু হয়') }}</span>
     <ul>
       <li>{{ T('Press "I want Pro" below.', 'নিচে "আমি Pro চাই" চাপুন।') }}</li>
       <li>{{ T('We contact you on this account\'s e-mail and agree the details.', 'আমরা এই অ্যাকাউন্টের ইমেইলে যোগাযোগ করে বিস্তারিত ঠিক করব।') }}</li>
       <li>{{ T('Then Pro is switched on for the agreed days.', 'তারপর ঠিক করা দিনের জন্য Pro চালু হবে।') }}</li>
     </ul>
+    {% endif %}
     <div class="pn-note"><strong>{{ T('Price', 'দাম') }}:</strong> {{ price_text if price_text else T('not set yet; it is agreed when you ask.', 'এখনো ঠিক হয়নি; আপনি চাইলে আলোচনা করে ঠিক হবে।') }}
       {% if contact_text %}<br><strong>{{ T('Contact', 'যোগাযোগ') }}:</strong> {{ contact_text }}{% endif %}</div>
   </div>
+</div>
 </div>
 
 <div class="card" style="margin-bottom:18px">
@@ -55,11 +69,12 @@
       <tr><td>{{ T('Your data stays yours and can be downloaded or deleted any time', 'আপনার ডেটা আপনারই; যেকোনো সময় ডাউনলোড বা মুছে ফেলা যায়') }}</td><td>✓</td><td>✓</td></tr>
     </tbody></table>
     <div class="pn-note">{{ T('Free keeps working. When a Pro plan ends nothing is deleted: the limits only stop NEW photo checks and NEW poultry batches beyond the Free amount.', 'Free সবসময় চলবে। Pro শেষ হলে কিছু মুছে যায় না: সীমা শুধু Free-র বেশি নতুন ছবি-পরীক্ষা ও নতুন ব্যাচ আটকায়।') }}</div>
+    <label class="pn-note" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="gfSoundToggle" checked> {{ T('Alert sound (a short chime when Pro is switched on for you). Stays on this device.', 'সতর্কতার শব্দ (Pro চালু হলে ছোট একটা শব্দ)। শুধু এই ডিভাইসে থাকে।') }}</label>
     <div class="pn-note">{{ T('The AI photo check is an aid, not a diagnosis. Its certainty level is the AI\'s own estimate. Ask your upazila agriculture officer before spraying.', 'AI ছবি-পরীক্ষা সহায়ক মাত্র, চূড়ান্ত রোগ নির্ণয় নয়। নিশ্চয়তার মাত্রা AI-র নিজের অনুমান। স্প্রে করার আগে উপজেলা কৃষি অফিসারের সাথে কথা বলুন।') }}</div>
   </div>
 </div>
 
-{% if not info.pro %}
+<div data-live="plans-req">{% if not info.pro %}
 <div class="card">
   <div class="card-header"><h3 class="card-title"><i class="fas fa-paper-plane"></i> {{ T('I want Pro', 'আমি Pro চাই') }}</h3></div>
   <div class="card-body">
@@ -75,5 +90,5 @@
     {% endif %}
   </div>
 </div>
-{% endif %}
+{% endif %}</div>
 {% endblock %}

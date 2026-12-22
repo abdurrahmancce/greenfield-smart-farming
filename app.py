@@ -403,6 +403,14 @@ def init_db():
             n          INTEGER NOT NULL DEFAULT 0,
             UNIQUE (user_id, day, kind)
         );
+        CREATE TABLE IF NOT EXISTS notifications (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            kind       TEXT    NOT NULL,
+            detail     TEXT    DEFAULT '',
+            is_read    INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT    DEFAULT (datetime('now'))
+        );
         CREATE TABLE IF NOT EXISTS plan_requests (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id    INTEGER NOT NULL,
@@ -1108,7 +1116,7 @@ def delete_user_data(conn, uid):
               "fertilizer_history", "push_log", "push_subs", "password_resets", "price_history", "offline_sync",
               "sensor_readings", "sensor_devices", "forecast_inputs", "login_events", "usage_daily",
               "poultry_logs", "poultry_health", "poultry_money", "poultry_weights", "poultry_batches",
-              "quota_daily", "plan_requests"):
+              "quota_daily", "plan_requests", "notifications"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
         conn.execute("DELETE FROM activity_log WHERE detail LIKE ?", ("%" + u["email"] + "%",))
@@ -1407,11 +1415,35 @@ def _owm_tip(d):
     return "Conditions look good for field operations today."
 
 _wx_cache = {}
+_wx_refreshing = set()
+_WX_FRESH, _WX_STALE_OK = 600, 3600
+
+
+def _wx_refresh(k, city):
+    """Background refresh of one city. A failed refresh keeps the older real reading instead of replacing it with a mock."""
+    try:
+        data = _get_weather_uncached(city)
+        if data.get("source") == "live":
+            _wx_cache[k] = (time.time(), data)
+    except Exception:
+        _log.debug("weather refresh failed", exc_info=True)
+    finally:
+        _wx_refreshing.discard(k)
+
+
 def get_weather(city="Chittagong"):
+    """Cached for 10 minutes. After that, a real reading up to an hour old is still shown at once while a background
+    thread fetches a new one, so no page ever waits on the weather service except the very first load."""
     city = clip(city, 60) or "Chittagong"
     k = city.lower()
     hit = _wx_cache.get(k)
-    if hit and time.time() - hit[0] < 600:
+    age = time.time() - hit[0] if hit else None
+    if hit and age < _WX_FRESH:
+        return dict(hit[1])
+    if hit and age < _WX_STALE_OK and hit[1].get("source") == "live":
+        if k not in _wx_refreshing:
+            _wx_refreshing.add(k)
+            threading.Thread(target=_wx_refresh, args=(k, city), daemon=True).start()
         return dict(hit[1])
     data = _get_weather_uncached(city)
     if len(_wx_cache) > 300:
@@ -3815,6 +3847,7 @@ def export_my_data():
         "poultry_health": rows("SELECT * FROM poultry_health WHERE user_id=?"),
         "poultry_weights": rows("SELECT * FROM poultry_weights WHERE user_id=?"),
         "plan_requests": rows("SELECT id, note, status, created_at FROM plan_requests WHERE user_id=?"),
+        "notifications": rows("SELECT kind, detail, is_read, created_at FROM notifications WHERE user_id=?"),
     }
     conn.close()
     r = Response(json.dumps(data, ensure_ascii=False, indent=2, default=str), mimetype="application/json")
