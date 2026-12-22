@@ -222,6 +222,8 @@ _ENTRIES = [
        "A new Plans page shows what Free and Pro include and lets you ask for Pro. Free has a daily number of AI photo disease checks and a number of open poultry batches; Pro has more. Typed symptom checks stay unlimited, and nothing already saved is ever deleted. The team switches Pro on after talking to you; no payment is taken in the app."),
     _r("2026-12-18", "feature", "Live alerts for Pro requests, with no refresh needed",
        "When someone asks for Pro, the owner sees a red count on Admin and hears a soft chime; when Pro is switched on, that person sees a count on Plans, a chime and a green notice. The Plans and Admin pages now update by themselves within seconds, with no refresh. The sound needs one tap first and can be turned off. The irrigation page and weather no longer wait on the weather service."),
+    _r("2026-12-19", "feature", "The owner gets an e-mail for each new Pro request",
+       "When someone asks for Pro, the owner now also gets an e-mail with the person's name, address and note, so a request is not missed while the site is closed. Nothing is switched on until the owner does it on the Admin page. The e-mail is sent in the background, so asking for Pro is not slowed, and at most 20 such e-mails go out an hour."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

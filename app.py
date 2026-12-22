@@ -3232,6 +3232,41 @@ def report_page():
 # ══════════════════════════════════════════════════════════════════
 ADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
 
+def _run_bg(fn, *args):
+    """Run a slow job (an e-mail can take up to 10 s) after the page has already been answered."""
+    def go():
+        try:
+            fn(*args)
+        except Exception:
+            _log.debug("background job failed", exc_info=True)
+    threading.Thread(target=go, daemon=True).start()
+
+
+_run_bg_real = _run_bg                      # tests swap _run_bg for a synchronous version; this stays the real one
+
+
+def send_plan_request_email(name, email, note):
+    """Tell the owner(s) in ADMIN_EMAILS that somebody asked for Pro, so they learn it even when the site is closed.
+    The subject is fixed text (nothing a visitor typed); the name, address and note appear only in the body, escaped.
+    At most 20 such e-mails an hour in total, so a flood of fake requests cannot become a flood of mail."""
+    to = sorted(ADMIN_EMAILS)[:5]
+    if not to or throttle_blocked("planmail", 20, 3600):
+        return False
+    throttle_hit("planmail")
+    one = lambda v, n: " ".join(str(v or "").split())[:n]            # one line, no control characters
+    name, email, note = one(name, 80), one(email, 120), one(note, 300)
+    link = (APP_BASE_URL or "").rstrip("/") + "/admin#plans"
+    lead = f"{name} ({email}) asked for the Pro plan." + (f" Note: {note}" if note else "")
+    text_body = (f"Hi,\n\n{lead}\n\nOpen the admin page to agree the details and switch Pro on:\n{link}\n\n"
+                 "Nothing is switched on until you do it.\n\n- GreenField Smart Farming\n")
+    html_body = _mail_page("owner", "New Pro request", lead, "Open the admin page", link,
+                           "Nothing is switched on until you do it.")
+    ok = False
+    for addr in to:
+        ok = _deliver_mail(addr, "New Pro request on GreenField", text_body, html_body, "PRO REQUEST", link) or ok
+    return ok
+
+
 def is_admin(user):
     """Set ADMIN_EMAILS (comma separated) in the environment to enable the panel."""
     try:

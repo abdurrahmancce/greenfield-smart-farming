@@ -11,6 +11,7 @@ from flask import Blueprint, abort, jsonify
 
 bp = Blueprint("plans", __name__)
 
+import app as _A
 from app import (  # noqa: E402
     clip,
     current_user,
@@ -77,9 +78,11 @@ def plans_request():
         conn.close()
         flash(_t("Your request is already waiting. We will contact you.", "আপনার অনুরোধ আগেই জমা আছে। আমরা যোগাযোগ করব।"), "success")
         return redirect(url_for("plans.plans_page"))
-    conn.execute("INSERT INTO plan_requests (user_id, note) VALUES (?, ?)", (uid, clip(request.form.get("note"), 300)))
+    note = clip(request.form.get("note"), 300)
+    conn.execute("INSERT INTO plan_requests (user_id, note) VALUES (?, ?)", (uid, note))
     conn.commit()
     conn.close()
+    _A._run_bg(_A.send_plan_request_email, current_user()["name"], current_user()["email"], note)   # owner's inbox, in the background
     flash(_t("Request sent. We will contact you on the e-mail of this account.",
              "অনুরোধ পাঠানো হয়েছে। এই অ্যাকাউন্টের ইমেইলে যোগাযোগ করা হবে।"), "success")
     return redirect(url_for("plans.plans_page"))
