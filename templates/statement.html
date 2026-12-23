@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% block title %}{{ T('Financial statement', 'আর্থিক বিবরণী') }}{% endblock %}
+{% block page_title %}📑 {{ T('Financial statement', 'আর্থিক বিবরণী') }}{% endblock %}
+{% block page_sub %}{{ T('Your crop and poultry money in one statement, to print or download.', 'ফসল ও হাঁস-মুরগির আয়-ব্যয় এক বিবরণীতে, প্রিন্ট বা ডাউনলোড করার জন্য।') }}{% endblock %}
+
+{% block head %}
+<style>
+.st-card{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:16px}
+.st-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.st-form label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px}
+.st-form select,.st-form input{padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:inherit;font:inherit;font-size:14px}
+.st-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:4px 0 6px}
+.st-t{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--bg)}.st-t b{display:block;font-size:18px}.st-t span{font-size:12px;color:var(--muted)}
+.st-card h2{font-size:15px;margin:20px 0 8px;padding-bottom:4px;border-bottom:2px solid #43A047}
+.st-card table{width:100%;border-collapse:collapse;font-size:14px;min-width:0!important}
+.st-card th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--border)}
+.st-card td{padding:7px 8px;border-bottom:1px solid var(--border)}
+.st-card .r{text-align:right}.gain{color:#43A047}.loss{color:#e57373}.st-mut{color:var(--muted)}
+.st-cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.st-scroll{overflow-x:auto}
+.st-lock{text-align:center;padding:26px 18px}
+.st-lock ul{display:inline-block;text-align:left;line-height:1.8;margin:10px 0 16px;padding-left:20px;list-style:disc}
+@media (max-width:700px){.st-cols{grid-template-columns:1fr}}
+</style>
+{% endblock %}
+
+{% block content %}
+{% if locked %}
+<div class="st-card st-lock">
+  <div style="font-size:34px">👑</div>
+  <h2 style="border:0;font-size:20px;margin:6px 0">{{ T('The financial statement is part of Pro', 'আর্থিক বিবরণী Pro প্ল্যানের অংশ') }}</h2>
+  <p>{{ T('It adds up everything you entered for your farms and poultry over a period you choose:', 'আপনি খামার ও হাঁস-মুরগির জন্য যা লিখেছেন তা আপনার বাছা সময়ের জন্য যোগ করে দেখায়:') }}</p>
+  <ul>
+    <li>{{ T('Income, expenses and net, month by month', 'মাস ধরে আয়, খরচ ও নিট') }}</li>
+    <li>{{ T('Income and expenses by type, by farm and by poultry batch', 'ধরন, খামার ও হাঁস-মুরগির ব্যাচ অনুযায়ী আয়-ব্যয়') }}</li>
+    <li>{{ T('A clean page to print or save as PDF, and a CSV for Excel', 'প্রিন্ট বা PDF করার পরিষ্কার পাতা, আর Excel-এর জন্য CSV') }}</li>
+  </ul>
+  <p class="st-mut" style="font-size:13px;max-width:520px;margin:0 auto 14px">{{ T('It is a summary of your own entries, not an audited document. Ask your bank which papers they need.', 'এটি আপনার নিজের লেখা এন্ট্রির সারাংশ, নিরীক্ষিত নথি নয়। ব্যাংকের কী কাগজ লাগবে তা তাদের জিজ্ঞেস করুন।') }}</p>
+  <a class="btn btn-primary" href="{{ url_for('plans.plans_page') }}">{{ T('See Free and Pro', 'Free ও Pro দেখুন') }}</a>
+</div>
+{% else %}
+<div class="st-card">
+  <form method="get" class="st-form" id="stForm">
+    <div><label for="stP">{{ T('Period', 'সময়কাল') }}</label>
+      <select name="p" id="stP">
+        <option value="12m" {{ 'selected' if preset == '12m' }}>{{ T('Last 12 months', 'শেষ ১২ মাস') }}</option>
+        <option value="year" {{ 'selected' if preset == 'year' }}>{{ T('This year so far', 'এ বছর এখন পর্যন্ত') }}</option>
+        <option value="lastyear" {{ 'selected' if preset == 'lastyear' }}>{{ T('Last year', 'গত বছর') }}</option>
+        <option value="custom" {{ 'selected' if preset == 'custom' }}>{{ T('Choose dates', 'তারিখ বেছে নিন') }}</option>
+      </select></div>
+    <div id="stDates" {{ '' if preset == 'custom' else 'hidden' }} style="display:{{ 'flex' if preset == 'custom' else 'none' }};gap:10px">
+      <div><label for="stFrom">{{ T('From', 'শুরু') }}</label><input type="date" name="from" id="stFrom" value="{{ p_from }}" max="{{ today }}"></div>
+      <div><label for="stTo">{{ T('To', 'শেষ') }}</label><input type="date" name="to" id="stTo" value="{{ p_to }}" max="{{ today }}"></div>
+    </div>
+    <button class="btn btn-primary" type="submit">{{ T('Show', 'দেখান') }}</button>
+  </form>
+  <div class="st-actions">
+    <a class="btn" href="{{ url_for('statement.statement_print', p=preset, **({'from': p_from, 'to': p_to} if preset == 'custom' else {})) }}" target="_blank" rel="noopener">🖨️ {{ T('Printable statement', 'প্রিন্ট করার বিবরণী') }}</a>
+    <a class="btn" href="{{ url_for('statement.statement_csv', p=preset, **({'from': p_from, 'to': p_to} if preset == 'custom' else {})) }}">⬇️ {{ T('Download CSV', 'CSV ডাউনলোড') }}</a>
+  </div>
+  <p class="st-mut" style="font-size:12.5px;margin:10px 0 0">{{ s.start }} – {{ s.end }}</p>
+</div>
+<div class="st-card">
+  {% if s.entries == 0 %}
+  <p>{{ T('No income or expense entries in this period. Add them in the Expense Tracker or in a poultry batch, then come back.', 'এই সময়ে কোনো আয়-খরচের এন্ট্রি নেই। খরচ ট্র্যাকার বা হাঁস-মুরগির ব্যাচে যোগ করে আবার আসুন।') }}</p>
+  {% else %}
+  {% include "_statement_tables.html" %}
+  <p class="st-mut" style="font-size:12.5px;margin-top:16px">{{ T('A summary of your own entries, not audited. Ask your bank which documents they need.', 'আপনার নিজের লেখা এন্ট্রির সারাংশ, নিরীক্ষিত নয়। ব্যাংকের কী নথি লাগবে তা তাদের জিজ্ঞেস করুন।') }}</p>
+  {% endif %}
+</div>
+<script nonce="{{ csp_nonce }}">
+(function(){var p=document.getElementById('stP'),d=document.getElementById('stDates');
+ function sync(){var c=p.value==='custom';d.style.display=c?'flex':'none';}
+ p.addEventListener('change',sync);sync();})();
+</script>
+{% endif %}
+{% endblock %}

@@ -64,7 +64,7 @@
         <td style="white-space:nowrap">{% for d in plan_data.choices %}<form method="POST" action="{{ url_for('plans.admin_grant') }}" data-confirm="Switch Pro on for {{ r.name }} for {{ d }} days?" style="display:inline"><input type="hidden" name="email" value="{{ r.email }}"><input type="hidden" name="days" value="{{ d }}"><button class="btn btn-primary" style="padding:3px 9px;font-size:12px" type="submit">{{ d }}d</button></form> {% endfor %}
         <form method="POST" action="{{ url_for('plans.admin_dismiss', rid=r.id) }}" style="display:inline"><button class="btn" style="padding:3px 9px;font-size:12px;background:var(--bg-card);border:1px solid var(--border);color:var(--text)" type="submit">Dismiss</button></form></td></tr>{% endfor %}
     </tbody></table></div>{% endif %}
-    {% if plan_data.recent %}<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px;color:var(--muted)">Last {{ plan_data.recent|length }} plan changes</summary>
+    {% if plan_data.recent %}<details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px;color:var(--muted)">Last {{ plan_data.recent|length }} plan changes{{ new_pill('admin:changes') }}</summary>
       <div style="overflow-x:auto;margin-top:8px"><table class="table" style="width:100%"><thead><tr><th>When</th><th>Action</th><th>Person</th><th>Detail</th></tr></thead><tbody>
         {% for a in plan_data.recent %}<tr><td>{{ a.created_at }}</td><td>{{ 'Switched on' if a.action == 'plan_grant' else 'Switched off' }}</td><td>{{ a.target }}</td><td>{{ a.detail }}</td></tr>{% endfor %}
       </tbody></table></div></details>{% endif %}

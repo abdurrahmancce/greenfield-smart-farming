@@ -8,7 +8,13 @@ HOW TO ADD AN UPDATE (do this in every deploy):
        title   : short, <= 90 characters
        text    : what changed and why it matters to a user, <= 420 characters. Plain English, no secrets,
                  nothing that is not true yet.
-  2. That is all. Every signed-in user sees the pop-up once after the deploy (it lists everything newer than the
+  2. If the update changed something people can see on a screen, say where, so a green "New" pill shows there
+     until they open it (see newtags.py):
+       screens  : ["poultry"]            - the screen's address part: /poultry/5 -> "poultry"
+       sections : ["plans:statement"]    - optional, a part of a screen; add  {{ new_pill('plans:statement') }}  next
+                                           to that heading in the template
+     Leave both out for changes that touch no particular screen.
+  3. That is all. Every signed-in user sees the pop-up once after the deploy (it lists everything newer than the
      last update they saw). tests/test_updates.py checks the list is well formed.
 
 The first 47 entries were written from the real Git history of the repository (dates are the commit dates).
@@ -27,8 +33,9 @@ TAGS = {
 }
 
 
-def _r(date, tag, title, text):
-    return {"date": date, "tag": tag, "title": title, "text": text}
+def _r(date, tag, title, text, screens=(), sections=()):
+    return {"date": date, "tag": tag, "title": title, "text": text,
+            "screens": list(screens), "sections": list(sections)}
 
 
 _ENTRIES = [
@@ -224,10 +231,52 @@ _ENTRIES = [
        "When someone asks for Pro, the owner sees a red count on Admin and hears a soft chime; when Pro is switched on, that person sees a count on Plans, a chime and a green notice. The Plans and Admin pages now update by themselves within seconds, with no refresh. The sound needs one tap first and can be turned off. The irrigation page and weather no longer wait on the weather service."),
     _r("2026-12-19", "feature", "The owner gets an e-mail for each new Pro request",
        "When someone asks for Pro, the owner now also gets an e-mail with the person's name, address and note, so a request is not missed while the site is closed. Nothing is switched on until the owner does it on the Admin page. The e-mail is sent in the background, so asking for Pro is not slowed, and at most 20 such e-mails go out an hour."),
+    _r("2026-12-19", "feature", "An e-mail when your Pro plan is switched on",
+       "When the owner switches Pro on for you, you now also get an e-mail with the end date and a link to the Plans page, so you learn it even if the app is closed. Only confirmed e-mail addresses get it, at most one an hour, and the e-mail is sent in the background."),
+    _r("2026-12-22", "feature", "Financial statement for Pro",
+       "A new Financial statement page adds up your crop and poultry money entries over a period you choose: income, expenses and net by month, by type, by farm and by poultry batch. Print it or save it as PDF, or download a CSV for Excel. It is a summary of your own entries, not an audited document. Part of the Pro plan; Free users see what it does."),
+    _r("2026-12-23", "feature", "A green New tag shows where something changed",
+       "After an update, the screen that changed gets a small green New tag in the menu, and a new part of a screen "
+       "gets one beside its heading. Open the screen and the tag in the menu goes away; it does not come back after "
+       "a reload or on another device. This pop-up works as before."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.
-RELEASES = [dict(version=f"u{i}", **e) for i, e in enumerate(_ENTRIES, 1)]
+# Entries written before the New-tag feature, tagged afterwards: {entry number: (screens, sections)}.
+_RETRO = {
+    48: (["planner"], []),
+    51: (["dashboard"], []),
+    52: (["profile"], []),
+    56: (["irrigation"], []),
+    57: (["analytics", "weather"], []),
+    58: (["market", "fertilizer"], []),
+    59: (["fertilizer"], []),
+    60: (["disease"], []),
+    61: (["farms"], []),
+    62: (["dashboard", "irrigation"], []),
+    63: (["disease"], []),
+    64: (["disease"], []),
+    65: (["admin"], []),
+    67: (["poultry"], []),
+    68: (["poultry"], []),
+    69: (["poultry"], []),
+    70: (["plans", "poultry", "disease"], []),
+    71: (["admin", "plans"], ["admin:changes", "plans:sound"]),
+    74: (["statement", "plans"], ["plans:statement"]),
+}
+
+
+def _build():
+    out = []
+    for i, e in enumerate(_ENTRIES, 1):
+        e = dict(e)
+        if i in _RETRO:
+            e["screens"], e["sections"] = list(_RETRO[i][0]), list(_RETRO[i][1])
+        out.append(dict(version=f"u{i}", **e))
+    return out
+
+
+RELEASES = _build()
 
 # What is planned next. Honest status words; no dates are promised.
 FUTURE = [

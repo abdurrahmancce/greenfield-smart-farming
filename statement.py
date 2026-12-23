@@ -1,0 +1,128 @@
+"""Financial statement: the person's own crop and poultry money entries added up over a period they choose.
+
+Pure sums of what was typed in. Nothing is estimated, nothing is compared with a "normal" figure, and the statement
+says so on its face: it is a summary of the owner's own entries, not an audited document.
+SQL is written out in full (no f-string SQL).
+"""
+from datetime import date, timedelta
+
+import poultry_calc as pc
+
+MAX_DAYS = 1830            # five years
+MAX_ROWS = 20000
+
+
+def _iso(v):
+    try:
+        return date.fromisoformat(str(v or "").strip()[:10])
+    except ValueError:
+        return None
+
+
+def period(preset, start, end, today):
+    """(start_date, end_date, preset_name). Bad or reversed dates fall back to the last 12 months."""
+    if preset == "year":
+        return date(today.year, 1, 1), today, "year"
+    if preset == "lastyear":
+        return date(today.year - 1, 1, 1), date(today.year - 1, 12, 31), "lastyear"
+    if preset == "custom":
+        a, b = _iso(start), _iso(end)
+        if a and b and a <= b and (b - a).days <= MAX_DAYS:
+            return a, min(b, today), "custom"
+    return today - timedelta(days=364), today, "12m"
+
+
+def collect(conn, uid, start, end):
+    """Every money entry in the period as plain dicts: date, source (crop|poultry), kind (income|expense), cat, amount, ref."""
+    a, b = start.isoformat(), end.isoformat()
+    out = []
+    for r in conn.execute("SELECT e.date AS d, e.type AS t, e.category AS c, e.amount AS amt, e.description AS note, f.farm_name AS ref, f.area AS area "
+                          "FROM expense_log e LEFT JOIN farms f ON f.id=e.farm_id WHERE e.user_id=? AND e.date>=? AND e.date<=? "
+                          "ORDER BY e.date LIMIT ?", (uid, a, b, MAX_ROWS)).fetchall():
+        out.append({"date": str(r["d"])[:10], "source": "crop", "kind": "income" if r["t"] == "income" else "expense",
+                    "cat": (r["c"] or "Other").strip() or "Other", "cat_key": "", "amount": pc._f(r["amt"]),
+                    "ref": r["ref"] or "(farm removed)", "note": r["note"] or ""})
+    for r in conn.execute("SELECT m.rec_date AS d, m.type AS t, m.category AS c, m.amount AS amt, m.note AS note, p.name AS ref "
+                          "FROM poultry_money m LEFT JOIN poultry_batches p ON p.id=m.batch_id WHERE m.user_id=? AND m.rec_date>=? AND m.rec_date<=? "
+                          "ORDER BY m.rec_date LIMIT ?", (uid, a, b, MAX_ROWS)).fetchall():
+        inc = r["t"] == "income"
+        out.append({"date": str(r["d"])[:10], "source": "poultry", "kind": "income" if inc else "expense",
+                    "cat": r["c"] or "other", "cat_key": "pi" if inc else "pe", "amount": pc._f(r["amt"]),
+                    "ref": r["ref"] or "(batch removed)", "note": r["note"] or ""})
+    for r in conn.execute("SELECT h.rec_date AS d, h.cost AS amt, h.name AS note, p.name AS ref "
+                          "FROM poultry_health h LEFT JOIN poultry_batches p ON p.id=h.batch_id WHERE h.user_id=? AND h.rec_date>=? AND h.rec_date<=? "
+                          "AND h.cost>0 ORDER BY h.rec_date LIMIT ?", (uid, a, b, MAX_ROWS)).fetchall():
+        out.append({"date": str(r["d"])[:10], "source": "poultry", "kind": "expense", "cat": "health", "cat_key": "ph",
+                    "amount": pc._f(r["amt"]), "ref": r["ref"] or "(batch removed)", "note": r["note"] or ""})
+    for r in conn.execute("SELECT start_date AS d, name AS ref, chick_cost AS cc, initial_count AS n FROM poultry_batches "
+                          "WHERE user_id=? AND start_date>=? AND start_date<=?", (uid, a, b)).fetchall():
+        amt = round(pc._f(r["cc"]) * int(r["n"] or 0), 2)
+        if amt > 0:
+            out.append({"date": str(r["d"])[:10], "source": "poultry", "kind": "expense", "cat": "chicks", "cat_key": "pc",
+                        "amount": amt, "ref": r["ref"], "note": "chicks / ducklings bought"})
+    return out
+
+
+_EXTRA = {"health": ("Vaccines, medicine & vet", "টিকা, ওষুধ ও ডাক্তার"), "chicks": ("Chicks / ducklings bought", "বাচ্চা কেনা")}
+
+
+def cat_label(e, bn):
+    if e["cat_key"] == "pe":
+        return pc.label(pc.EXPENSE_LABEL, e["cat"], bn)
+    if e["cat_key"] == "pi":
+        return pc.label(pc.INCOME_LABEL, e["cat"], bn)
+    if e["cat_key"] in ("ph", "pc"):
+        return pc.label(_EXTRA, e["cat"], bn)
+    return e["cat"]
+
+
+def _months(start, end):
+    y, m = start.year, start.month
+    while (y, m) <= (end.year, end.month):
+        yield "%04d-%02d" % (y, m)
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+
+
+def summarize(entries, start, end, bn=False, farm_areas=None):
+    inc = sum(e["amount"] for e in entries if e["kind"] == "income")
+    exp = sum(e["amount"] for e in entries if e["kind"] == "expense")
+    months = {k: {"income": 0.0, "expense": 0.0} for k in _months(start, end)}
+    cats = {"income": {}, "expense": {}}
+    farms, batches = {}, {}
+    for e in entries:
+        k = e["date"][:7]
+        if k in months:
+            months[k][e["kind"]] += e["amount"]
+        c = cat_label(e, bn)
+        cats[e["kind"]][c.lower()] = cats[e["kind"]].get(c.lower(), [c, 0.0])
+        cats[e["kind"]][c.lower()][1] += e["amount"]
+        bucket = farms if e["source"] == "crop" else batches
+        b = bucket.setdefault(e["ref"], {"name": e["ref"], "income": 0.0, "expense": 0.0})
+        b[e["kind"]] += e["amount"]
+
+    def cat_rows(kind, total):
+        rows = sorted(cats[kind].values(), key=lambda x: -x[1])
+        return [{"cat": c, "amount": a, "pct": round(a / total * 100) if total else 0} for c, a in rows]
+
+    def sidebar(d, areas=None):
+        out = []
+        for v in sorted(d.values(), key=lambda x: -(x["income"] - x["expense"])):
+            v["net"] = v["income"] - v["expense"]
+            area = (areas or {}).get(v["name"])
+            v["area"] = area
+            v["per_acre"] = round(v["net"] / area) if area else None
+            out.append(v)
+        return out
+
+    from datetime import datetime
+    month_rows = [{"m": k, "label": datetime.strptime(k, "%Y-%m").strftime("%b %Y"), "income": v["income"], "expense": v["expense"],
+                   "net": v["income"] - v["expense"]} for k, v in months.items()]
+    crop = [e for e in entries if e["source"] == "crop"]
+    pou = [e for e in entries if e["source"] == "poultry"]
+    part = lambda xs, k: sum(e["amount"] for e in xs if e["kind"] == k)
+    return {"start": start.isoformat(), "end": end.isoformat(), "entries": len(entries),
+            "income": inc, "expense": exp, "net": inc - exp,
+            "months": month_rows, "inc_cats": cat_rows("income", inc), "exp_cats": cat_rows("expense", exp),
+            "farms": sidebar(farms, farm_areas), "batches": sidebar(batches),
+            "crop": {"income": part(crop, "income"), "expense": part(crop, "expense")},
+            "poultry": {"income": part(pou, "income"), "expense": part(pou, "expense")}}

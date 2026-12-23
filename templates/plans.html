@@ -65,11 +65,12 @@
     <table class="pn-table"><thead><tr><th></th><th>Free</th><th>Pro</th></tr></thead><tbody>
       <tr><td>{{ T('AI photo disease checks per day', 'দিনে AI ছবি দিয়ে রোগ-পরীক্ষা') }}</td><td>{{ free.scans_per_day }}</td><td>{{ pro.scans_per_day }}</td></tr>
       <tr><td>{{ T('Open poultry batches at the same time', 'একসাথে চালু হাঁস-মুরগির ব্যাচ') }}</td><td>{{ free.poultry_batches }}</td><td>{{ pro.poultry_batches }}</td></tr>
-      <tr><td>{{ T('Farms, notes, irrigation, income & expenses, weather, fertilizer calculator, symptom checker, poultry records, CSV and printable reports', 'খামার, নোট, সেচ, আয়-ব্যয়, আবহাওয়া, সার ক্যালকুলেটর, লক্ষণ-পরীক্ষা, হাঁস-মুরগির রেকর্ড, CSV ও প্রিন্টযোগ্য রিপোর্ট') }}</td><td>✓</td><td>✓</td></tr>
+      <tr><td>{{ T('Financial statement: crops and poultry together, by month, with print/PDF and CSV', 'আর্থিক বিবরণী: ফসল ও হাঁস-মুরগি একসাথে, মাস ধরে, প্রিন্ট/PDF ও CSV সহ') }}{{ new_pill('plans:statement') }}</td><td>—</td><td>✓</td></tr>
+      <tr><td>{{ T('Farms, notes, irrigation, income & expenses, weather, fertilizer calculator, symptom checker, poultry records, CSV and printable farm and poultry reports', 'খামার, নোট, সেচ, আয়-ব্যয়, আবহাওয়া, সার ক্যালকুলেটর, লক্ষণ-পরীক্ষা, হাঁস-মুরগির রেকর্ড, CSV ও প্রিন্টযোগ্য রিপোর্ট') }}</td><td>✓</td><td>✓</td></tr>
       <tr><td>{{ T('Your data stays yours and can be downloaded or deleted any time', 'আপনার ডেটা আপনারই; যেকোনো সময় ডাউনলোড বা মুছে ফেলা যায়') }}</td><td>✓</td><td>✓</td></tr>
     </tbody></table>
     <div class="pn-note">{{ T('Free keeps working. When a Pro plan ends nothing is deleted: the limits only stop NEW photo checks and NEW poultry batches beyond the Free amount.', 'Free সবসময় চলবে। Pro শেষ হলে কিছু মুছে যায় না: সীমা শুধু Free-র বেশি নতুন ছবি-পরীক্ষা ও নতুন ব্যাচ আটকায়।') }}</div>
-    <label class="pn-note" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="gfSoundToggle" checked> {{ T('Alert sound (a short chime when Pro is switched on for you). Stays on this device.', 'সতর্কতার শব্দ (Pro চালু হলে ছোট একটা শব্দ)। শুধু এই ডিভাইসে থাকে।') }}</label>
+    <label class="pn-note" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="gfSoundToggle" checked> {{ T('Alert sound (a short chime when Pro is switched on for you). Stays on this device.', 'সতর্কতার শব্দ (Pro চালু হলে ছোট একটা শব্দ)। শুধু এই ডিভাইসে থাকে।') }}{{ new_pill('plans:sound') }}</label>
     <div class="pn-note">{{ T('The AI photo check is an aid, not a diagnosis. Its certainty level is the AI\'s own estimate. Ask your upazila agriculture officer before spraying.', 'AI ছবি-পরীক্ষা সহায়ক মাত্র, চূড়ান্ত রোগ নির্ণয় নয়। নিশ্চয়তার মাত্রা AI-র নিজের অনুমান। স্প্রে করার আগে উপজেলা কৃষি অফিসারের সাথে কথা বলুন।') }}</div>
   </div>
 </div>

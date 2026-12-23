@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="{{ 'bn' if is_bn else 'en' }}">
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{ T('Financial statement', 'আর্থিক বিবরণী') }} - {{ user.name }}</title>
+<style>
+:root{color-scheme:light}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Bengali",sans-serif;color:#1b2a1f;background:#fff;margin:0;padding:24px;line-height:1.45}
+.wrap{max-width:860px;margin:0 auto}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:22px 0 8px;border-bottom:2px solid #2e7d32;padding-bottom:4px;color:#1b5e20}
+.sub{color:#51604f;font-size:13px}
+.st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.st-t{border:1px solid #d5ddd2;border-radius:8px;padding:9px 12px}.st-t b{display:block;font-size:17px}.st-t span{font-size:12px;color:#51604f}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-size:11px;text-transform:uppercase;color:#51604f;border-bottom:1px solid #b9c4b6;padding:6px 8px}
+td{padding:6px 8px;border-bottom:1px solid #e4eae2;vertical-align:top}
+.r{text-align:right}.gain{color:#2e7d32}.loss{color:#c62828}.st-mut{color:#51604f}
+.st-cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.note{font-size:12px;color:#51604f;margin-top:18px;border-top:1px solid #d5ddd2;padding-top:10px}
+.bar{display:flex;gap:8px;margin-bottom:16px}
+.bar button,.bar a{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:1px solid #2e7d32;background:#2e7d32;color:#fff;cursor:pointer;text-decoration:none}
+.bar a{background:#fff;color:#2e7d32}
+@media (max-width:640px){.st-cols{grid-template-columns:1fr}.st-scroll{overflow-x:auto}}
+@media print{.bar{display:none}body{padding:0}h2{break-after:avoid}tr{break-inside:avoid}.st-cols{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body><div class="wrap">
+<div class="bar"><button type="button" id="prt">{{ T('Print / save as PDF', 'প্রিন্ট / PDF করুন') }}</button><a href="{{ url_for('statement.statement_page') }}">{{ T('Back', 'ফিরে যান') }}</a></div>
+<h1>{{ T('Financial statement', 'আর্থিক বিবরণী') }}</h1>
+<div class="sub">{{ user.name }} · {{ T('period', 'সময়কাল') }} {{ s.start }} – {{ s.end }} · {{ T('prepared on', 'তৈরি') }} {{ today }}</div>
+{% include "_statement_tables.html" %}
+<p class="note">{{ T('This is a summary of the entries that', 'এটি সেই এন্ট্রিগুলোর সারাংশ যা') }} {{ user.name }} {{ T('typed into GreenField Smart Farming. It has not been audited or checked by anyone else, and it is not a bank statement or a tax document. Ask your bank or loan officer which documents they need.',
+ 'GreenField Smart Farming-এ নিজে লিখেছেন। এটি অন্য কেউ যাচাই বা নিরীক্ষা করেনি, এবং এটি ব্যাংক স্টেটমেন্ট বা কর-নথি নয়। কোন কাগজ লাগবে তা আপনার ব্যাংক বা ঋণ কর্মকর্তাকে জিজ্ঞেস করুন।') }}</p>
+<script nonce="{{ csp_nonce }}">document.getElementById('prt').addEventListener('click',function(){window.print();});</script>
+</div></body></html>

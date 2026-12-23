@@ -1,0 +1,57 @@
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% macro taka(v) %}৳{{ '{:,.0f}'.format(v) }}{% endmacro %}
+<div class="st-grid">
+  <div class="st-t"><b class="gain">{{ taka(s.income) }}</b><span>{{ T('Total income', 'মোট আয়') }}</span></div>
+  <div class="st-t"><b>{{ taka(s.expense) }}</b><span>{{ T('Total expenses', 'মোট খরচ') }}</span></div>
+  <div class="st-t"><b class="{{ 'gain' if s.net >= 0 else 'loss' }}">{{ '-' if s.net < 0 }}{{ taka(s.net|abs) }}</b><span>{{ T('Net (income minus expenses)', 'নিট (আয় বাদ খরচ)') }}</span></div>
+  <div class="st-t"><b>{{ s.entries }}</b><span>{{ T('entries counted', 'গোনা এন্ট্রি') }}</span></div>
+</div>
+
+<h2>{{ T('Crops and poultry', 'ফসল ও হাঁস-মুরগি') }}</h2>
+<div class="st-scroll"><table>
+  <thead><tr><th></th><th class="r">{{ T('Income', 'আয়') }}</th><th class="r">{{ T('Expenses', 'খরচ') }}</th><th class="r">{{ T('Net', 'নিট') }}</th></tr></thead>
+  <tbody>
+  {% for name, d in ((T('Crops (farms)', 'ফসল (খামার)'), s.crop), (T('Poultry', 'হাঁস-মুরগি'), s.poultry)) %}
+  <tr><td>{{ name }}</td><td class="r">{{ taka(d.income) }}</td><td class="r">{{ taka(d.expense) }}</td>
+      <td class="r {{ 'gain' if d.income - d.expense >= 0 else 'loss' }}">{{ '-' if d.income - d.expense < 0 }}{{ taka((d.income - d.expense)|abs) }}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+
+<h2>{{ T('By month', 'মাস অনুযায়ী') }}</h2>
+<div class="st-scroll"><table>
+  <thead><tr><th>{{ T('Month', 'মাস') }}</th><th class="r">{{ T('Income', 'আয়') }}</th><th class="r">{{ T('Expenses', 'খরচ') }}</th><th class="r">{{ T('Net', 'নিট') }}</th></tr></thead>
+  <tbody>
+  {% for m in s.months %}
+  <tr><td>{{ m.label }}</td><td class="r">{{ taka(m.income) }}</td><td class="r">{{ taka(m.expense) }}</td>
+      <td class="r {{ 'gain' if m.net >= 0 else 'loss' }}">{{ '-' if m.net < 0 }}{{ taka(m.net|abs) }}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+
+<div class="st-cols">
+  <div><h2>{{ T('Income by type', 'আয়ের ধরন') }}</h2>
+    {% if s.inc_cats %}<div class="st-scroll"><table><tbody>{% for c in s.inc_cats %}<tr><td>{{ c.cat }}</td><td class="r">{{ taka(c.amount) }}</td><td class="r st-mut">{{ c.pct }}%</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="st-mut">{{ T('No income entries in this period.', 'এই সময়ে কোনো আয়ের এন্ট্রি নেই।') }}</p>{% endif %}</div>
+  <div><h2>{{ T('Expenses by type', 'খরচের ধরন') }}</h2>
+    {% if s.exp_cats %}<div class="st-scroll"><table><tbody>{% for c in s.exp_cats %}<tr><td>{{ c.cat }}</td><td class="r">{{ taka(c.amount) }}</td><td class="r st-mut">{{ c.pct }}%</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="st-mut">{{ T('No expense entries in this period.', 'এই সময়ে কোনো খরচের এন্ট্রি নেই।') }}</p>{% endif %}</div>
+</div>
+
+{% if s.farms %}
+<h2>{{ T('By farm', 'খামার অনুযায়ী') }}</h2>
+<div class="st-scroll"><table>
+  <thead><tr><th>{{ T('Farm', 'খামার') }}</th><th class="r">{{ T('Area (acre)', 'জমি (একর)') }}</th><th class="r">{{ T('Income', 'আয়') }}</th><th class="r">{{ T('Expenses', 'খরচ') }}</th><th class="r">{{ T('Net', 'নিট') }}</th></tr></thead>
+  <tbody>{% for f in s.farms %}
+  <tr><td>{{ f.name }}</td><td class="r">{{ f.area if f.area else '—' }}</td><td class="r">{{ taka(f.income) }}</td><td class="r">{{ taka(f.expense) }}</td>
+      <td class="r {{ 'gain' if f.net >= 0 else 'loss' }}">{{ '-' if f.net < 0 }}{{ taka(f.net|abs) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+{% endif %}
+{% if s.batches %}
+<h2>{{ T('By poultry batch', 'হাঁস-মুরগির ব্যাচ অনুযায়ী') }}</h2>
+<div class="st-scroll"><table>
+  <thead><tr><th>{{ T('Batch', 'ব্যাচ') }}</th><th class="r">{{ T('Income', 'আয়') }}</th><th class="r">{{ T('Expenses', 'খরচ') }}</th><th class="r">{{ T('Net', 'নিট') }}</th></tr></thead>
+  <tbody>{% for b in s.batches %}
+  <tr><td>{{ b.name }}</td><td class="r">{{ taka(b.income) }}</td><td class="r">{{ taka(b.expense) }}</td>
+      <td class="r {{ 'gain' if b.net >= 0 else 'loss' }}">{{ '-' if b.net < 0 }}{{ taka(b.net|abs) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+<p class="st-mut" style="font-size:12.5px">{{ T('A batch that is still running shows only the money entered so far.', 'যে ব্যাচ এখনো চলছে তার শুধু এখন পর্যন্ত লেখা হিসাব দেখানো হয়।') }}</p>
+{% endif %}

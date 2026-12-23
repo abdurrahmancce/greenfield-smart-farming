@@ -411,6 +411,13 @@ def init_db():
             is_read    INTEGER NOT NULL DEFAULT 0,
             created_at TEXT    DEFAULT (datetime('now'))
         );
+        CREATE TABLE IF NOT EXISTS new_seen (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            screen     TEXT    NOT NULL,
+            seen_n     INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (user_id, screen)
+        );
         CREATE TABLE IF NOT EXISTS plan_requests (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id    INTEGER NOT NULL,
@@ -1116,7 +1123,7 @@ def delete_user_data(conn, uid):
               "fertilizer_history", "push_log", "push_subs", "password_resets", "price_history", "offline_sync",
               "sensor_readings", "sensor_devices", "forecast_inputs", "login_events", "usage_daily",
               "poultry_logs", "poultry_health", "poultry_money", "poultry_weights", "poultry_batches",
-              "quota_daily", "plan_requests", "notifications"):
+              "quota_daily", "plan_requests", "notifications", "new_seen"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
         conn.execute("DELETE FROM activity_log WHERE detail LIKE ?", ("%" + u["email"] + "%",))
@@ -3245,6 +3252,22 @@ def _run_bg(fn, *args):
 _run_bg_real = _run_bg                      # tests swap _run_bg for a synchronous version; this stays the real one
 
 
+def send_pro_on_email(uid, to_email, name, until):
+    """Tell a person their Pro plan was switched on, so they learn it even when the app is closed. Fixed subject; only the
+    name (escaped) and the end date appear. One mail per person per hour at most, nothing for demo or unconfirmed addresses."""
+    if not to_email or throttle_blocked("proon:%s" % uid, 1, 3600):
+        return False
+    throttle_hit("proon:%s" % uid)
+    until = " ".join(str(until or "").split())[:10]
+    link = (APP_BASE_URL or "").rstrip("/") + "/plans"
+    lead = ("Your Pro plan is now on" + (f" and runs until {until}" if until else "") + ". "
+            "You can now do more AI photo checks each day and keep more poultry batches open. Nothing you saved before has changed.")
+    text_body = f"Hi {name},\n\n{lead}\n\nSee your plan:\n{link}\n\nIf you did not ask for Pro, you can ignore this e-mail.\n\n- GreenField Smart Farming\n"
+    html_body = _mail_page(name, "Your Pro plan is on", lead, "See my plan", link,
+                           "If you did not ask for Pro, you can ignore this e-mail.")
+    return _deliver_mail(to_email, "Your GreenField Pro plan is on", text_body, html_body, "PRO ON", link)
+
+
 def send_plan_request_email(name, email, note):
     """Tell the owner(s) in ADMIN_EMAILS that somebody asked for Pro, so they learn it even when the site is closed.
     The subject is fixed text (nothing a visitor typed); the name, address and note appear only in the body, escaped.
@@ -3318,7 +3341,7 @@ USAGE_PAGES = {
     "/irrigation": "Irrigation log", "/expenses": "Expense tracker", "/sensors": "Soil sensors", "/market": "Market prices",
     "/calendar": "Crop calendar", "/forecast": "Forecast", "/planner": "Plan before planting", "/weather": "Weather",
     "/analytics": "Analytics", "/fertilizer": "Fertilizer calculator", "/disease": "Disease detector",
-    "/report": "Farm report", "/updates": "What's new", "/poultry": "Poultry",
+    "/report": "Farm report", "/statement": "Financial statement", "/updates": "What's new", "/poultry": "Poultry",
 }
 _USAGE_SEEN = set()          # (user, day, page) already stored by this worker, so a page view costs no database write
 
@@ -3883,6 +3906,7 @@ def export_my_data():
         "poultry_weights": rows("SELECT * FROM poultry_weights WHERE user_id=?"),
         "plan_requests": rows("SELECT id, note, status, created_at FROM plan_requests WHERE user_id=?"),
         "notifications": rows("SELECT kind, detail, is_read, created_at FROM notifications WHERE user_id=?"),
+        "new_tags_seen": rows("SELECT screen, seen_n FROM new_seen WHERE user_id=?"),
     }
     conn.close()
     r = Response(json.dumps(data, ensure_ascii=False, indent=2, default=str), mimetype="application/json")
@@ -4103,6 +4127,10 @@ from routes.poultry import save_log as _pl_log, save_money as _pl_money, save_he
 app.register_blueprint(_poultry_bp)
 from routes.plans import bp as _plans_bp      # noqa: E402
 app.register_blueprint(_plans_bp)
+from routes.statement import bp as _statement_bp      # noqa: E402
+app.register_blueprint(_statement_bp)
+from routes.newpills import bp as _newpills_bp      # noqa: E402
+app.register_blueprint(_newpills_bp)
 # Poultry entries written with no network are replayed through the very same savers (same rules, same duplicate guard).
 OFFLINE_SAVERS.update({"poultry_log": _pl_log, "poultry_money": _pl_money, "poultry_health": _pl_health, "poultry_weight": _pl_weight})
 
