@@ -16,7 +16,12 @@ jobs:
         if: always()
         run: '[ -f coverage.md ] && cat coverage.md >> "$GITHUB_STEP_SUMMARY" || true'
       - name: Known-vulnerability check of dependencies
-        run: pip-audit -r requirements.txt
+        # CVE-2026-137940 (Pillow <= 13.0.0): crash when ImageMath divides or takes a remainder on
+        # a crafted TIFF. Not reachable here: Pillow is only pulled in by reportlab (PDF export),
+        # and neither our code nor reportlab uses ImageMath. No fixed release exists yet (the fix
+        # is 13.1.0, not on PyPI at the time of writing). Delete this --ignore-vuln flag once
+        # Pillow 13.1.0 is out; every other advisory still fails the build.
+        run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       - name: Static security scan (bandit, medium+ severity)
         # B608 (SQL text built from placeholders) is enforced by tests/test_sql_safety.py instead;
         # B104 (bind 0.0.0.0) is required on Render; B310/B113 are fixed https URLs with timeouts.
