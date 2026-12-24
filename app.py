@@ -145,19 +145,24 @@ class PGConnWrapper:
 
     def executescript(self, script):
         cur = self._conn.cursor()
-        # Split on ; but keep statements intact — PostgreSQL runs one at a time via psycopg2
+        # Split on ; but keep statements intact — PostgreSQL runs one at a time via psycopg2.
+        # Each statement gets a savepoint, so one that fails (or hits the lock timeout) undoes only itself.
         for stmt in script.replace("AUTOINCREMENT", "").split(";"):
             stmt = stmt.strip()
             if not stmt or stmt.startswith("--"):
                 continue
             stmt = stmt.replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY KEY")
             stmt = stmt.replace("datetime('now')", "NOW()::text")
-            stmt = stmt.replace("TEXT", "TEXT")  # no-op, kept for clarity
             try:
+                cur.execute("SAVEPOINT gf_stmt")
                 cur.execute(stmt)
-            except Exception:
-                self._conn.rollback()
-                continue
+                cur.execute("RELEASE SAVEPOINT gf_stmt")
+            except Exception as exc:
+                _log.warning("start-up statement skipped (%s): %.80s", " ".join(str(exc).split())[:120], " ".join(stmt.split()))
+                try:
+                    cur.execute("ROLLBACK TO SAVEPOINT gf_stmt")
+                except Exception:
+                    self._conn.rollback()
         self._conn.commit()
 
     def commit(self):
@@ -202,6 +207,12 @@ class _CursorWrapper:
             return None
 
 
+def _pg_connect(dsn):
+    """Open a PostgreSQL connection that gives up after 15 s instead of waiting forever (a stuck start-up must fail loudly)."""
+    import psycopg2 as _pg
+    return _pg.connect(dsn, connect_timeout=15)
+
+
 _PG_POOL = None
 def _get_pg_pool():
     """One small pool per worker process (created lazily, after gunicorn has forked). None = pooling off."""
@@ -212,7 +223,7 @@ def _get_pg_pool():
         import dbpool
         if not dbpool.enabled():
             return None
-        _PG_POOL = dbpool.PgPool(DATABASE_URL, psycopg2.connect)
+        _PG_POOL = dbpool.PgPool(DATABASE_URL, _pg_connect)
     return _PG_POOL
 
 
@@ -224,12 +235,12 @@ def get_db():
     if USE_POSTGRES:
         pool = _get_pg_pool()
         try:
-            raw = pool.get() if pool else psycopg2.connect(DATABASE_URL)
+            raw = pool.get() if pool else _pg_connect(DATABASE_URL)
         except Exception:
             if not pool:
                 raise
             _log.warning("connection pool failed, opening a direct connection", exc_info=True)
-            pool, raw = None, psycopg2.connect(DATABASE_URL)
+            pool, raw = None, _pg_connect(DATABASE_URL)
         conn = PGConnWrapper(raw, pool)
     else:
         conn = sqlite3.connect(DB_PATH, timeout=10)
@@ -280,7 +291,23 @@ def migrate_db(conn):
         ("price_history", "user_id", "INTEGER"),
         ("price_history", "source", "TEXT DEFAULT 'live'"),
     ]
+    have = set()
+    if USE_POSTGRES:
+        # ALTER TABLE needs the strictest lock on the table EVEN when the column already exists, so on a busy database it can
+        # wait for a long time (and made a deploy time out). Look first, without any lock, and only alter what is really missing.
+        try:
+            have = {(r["table_name"], r["column_name"]) for r in
+                    conn.execute("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'").fetchall()}
+            conn.rollback()
+        except Exception:
+            have = set()
+            try:
+                conn.rollback()
+            except Exception:
+                _log.debug("ignored error", exc_info=True)
     for table, col, definition in new_cols:
+        if (table, col) in have:
+            continue
         try:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {definition}")
             conn.commit()
@@ -329,6 +356,7 @@ def init_db():
     if not USE_POSTGRES:
         os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = get_db()
+    _pg_start_guard(conn)
     migrate_db(conn)
     conn.executescript("""
         CREATE TABLE IF NOT EXISTS users (
@@ -616,18 +644,24 @@ def init_db():
     # Google already verified these inboxes, and demo accounts have no real mailbox: they never need our e-mail link.
     conn.execute("UPDATE users SET email_verified=1 WHERE COALESCE(email_verified,0)=0 AND (COALESCE(google_id,'')<>'' OR role='demo')")
     conn.commit()
+    _pg_start_guard_end(conn)
     conn.close()
 
 
 def enable_rls(conn):
-    """Postgres only. Turns on row-level security for every table in the public schema, so Supabase's public
-    Data API can not read them with the anon key. The app itself connects as the table owner, which is not
-    affected. Runs on every start, so a table added later is covered too. Never stops the app from starting."""
+    """Postgres only. Turns on row-level security for every table in the public schema that does not have it yet, so
+    Supabase's public Data API can not read them with the anon key. The app itself connects as the table owner, which is
+    not affected. Runs on every start, so a table added later is covered too. Tables that already have it are not touched
+    (no lock needed), and a table that stays locked for 4 s is skipped until the next start. Never stops the app from starting."""
     if not USE_POSTGRES:
         return
     try:
-        conn.execute("DO $$ DECLARE r record; BEGIN FOR r IN SELECT tablename FROM pg_tables WHERE schemaname='public' "
-                     "LOOP EXECUTE 'ALTER TABLE public.' || quote_ident(r.tablename) || ' ENABLE ROW LEVEL SECURITY'; END LOOP; END $$")   # no percent character here: the driver would read it as a placeholder
+        conn.execute("DO $$ DECLARE r record; BEGIN SET LOCAL lock_timeout = '4s'; "
+                     "FOR r IN SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                     "WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity LOOP "
+                     "BEGIN EXECUTE 'ALTER TABLE public.' || quote_ident(r.relname) || ' ENABLE ROW LEVEL SECURITY'; "
+                     "EXCEPTION WHEN lock_not_available THEN RAISE NOTICE 'row-level security skipped for a busy table'; END; "
+                     "END LOOP; END $$")   # no percent character here: the driver would read it as a placeholder
         conn.commit()
     except Exception:
         _log.warning("could not enable row-level security", exc_info=True)
@@ -635,6 +669,38 @@ def enable_rls(conn):
             conn.rollback()
         except Exception:
             pass
+
+
+def _pg_start_guard(conn):
+    """Postgres only, start-up only. (1) Gives every start-up statement a time limit, so a lock held by another session makes
+    one statement skip with a log line instead of hanging the whole deploy. (2) Ends sessions of this app's own database user
+    that have sat inside an unfinished transaction for over a minute (a leaked one would hold its locks forever)."""
+    if not USE_POSTGRES:
+        return
+    for q in ("SET lock_timeout = '20s'", "SET statement_timeout = '120s'",
+              "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND usename = current_user "
+              "AND pid <> pg_backend_pid() AND state IN ('idle in transaction', 'idle in transaction (aborted)') "
+              "AND state_change < now() - interval '60 seconds'"):
+        try:
+            conn.execute(q)
+            conn.commit()
+        except Exception:
+            _log.warning("start-up guard step skipped", exc_info=True)
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+
+
+def _pg_start_guard_end(conn):
+    if not USE_POSTGRES:
+        return
+    try:
+        conn.execute("RESET lock_timeout")
+        conn.execute("RESET statement_timeout")
+        conn.commit()
+    except Exception:
+        _log.debug("ignored error", exc_info=True)
 
 
 def log_activity(action, target, detail=""):

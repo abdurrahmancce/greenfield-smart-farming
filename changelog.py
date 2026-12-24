@@ -239,6 +239,10 @@ _ENTRIES = [
        "After an update, the screen that changed gets a small green New tag in the menu, and a new part of a screen "
        "gets one beside its heading. Open the screen and the tag in the menu goes away; it does not come back after "
        "a reload or on another device. This pop-up works as before."),
+    _r("2026-12-24", "fix", "Updates can no longer get stuck while starting",
+       "An update could fail to start when another part of the system was busy with the database at that moment, "
+       "so the site kept running the older version. Start-up now checks first, never waits for a busy table, and "
+       "gives up on one step with a log line instead of hanging."),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.
