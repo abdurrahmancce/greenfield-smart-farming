@@ -243,6 +243,11 @@ _ENTRIES = [
        "An update could fail to start when another part of the system was busy with the database at that moment, "
        "so the site kept running the older version. Start-up now checks first, never waits for a busy table, and "
        "gives up on one step with a log line instead of hanging."),
+    _r("2026-12-24", "feature", "Privacy and Terms pages, Pro payment note, saved plans",
+       "New public Privacy and Terms pages say what is stored and who handles it. On the Plans page you can note a "
+       "bKash/Nagad/bank payment (a transaction ID can be used only once) and see everything your plan gives you. "
+       "Plan Before Planting can now save your calculations; Pro compares them side by side.",
+       screens=("plans", "planner")),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

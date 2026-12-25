@@ -1,9 +1,10 @@
-"""Plans page (Free / Pro), the "I want Pro" request, and the admin buttons that switch Pro on or off.
+"""Plans page (Free / Pro), the "I want Pro" request, the payment note, and the admin buttons that switch Pro on or off.
 
-No payment happens here. The owner is told about a request on the admin page, agrees the details with the person
+No money moves through the app. The owner is told about a request on the admin page, agrees the details with the person
 outside the app, and then switches Pro on for a number of days. SQL is written out in full.
 """
 import os
+import re
 
 from datetime import date, timedelta
 
@@ -44,14 +45,25 @@ def plans_page():
     uid = current_user()["id"]
     conn = get_db()
     info = plan_info(conn, uid, is_admin(current_user()))
-    req = conn.execute("SELECT id, note, status, created_at FROM plan_requests WHERE user_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+    req = conn.execute("SELECT id, note, status, created_at, pay_method, pay_ref, pay_amount FROM plan_requests WHERE user_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+    open_batches = conn.execute("SELECT COUNT(*) FROM poultry_batches WHERE user_id=? AND status='open'", (uid,)).fetchone()[0]
+    saved_n = conn.execute("SELECT COUNT(*) FROM saved_plans WHERE user_id=?", (uid,)).fetchone()[0]
     notices = conn.execute("SELECT id, kind, detail, created_at FROM notifications WHERE user_id=? AND is_read=0 ORDER BY id DESC LIMIT 5", (uid,)).fetchall()
     if notices:                                       # seen now: the dot on the Plans link goes away
         conn.execute("UPDATE notifications SET is_read=1 WHERE user_id=? AND is_read=0", (uid,))
         conn.commit()
     conn.close()
-    return render_template("plans.html", info=info, req=req, notices=notices, free=pl.FREE, pro=pl.PRO,
+    lim = info["limits"]
+    benefits = [
+        {"key": "scans", "used": info["scans_used"], "limit": lim["scans_per_day"], "href": url_for("disease_page"), "pro_only": False},
+        {"key": "batches", "used": open_batches, "limit": lim["poultry_batches"], "href": url_for("poultry.poultry_page"), "pro_only": False},
+        {"key": "saved", "used": saved_n, "limit": lim["saved_plans"], "href": url_for("forecast.planner_page"), "pro_only": False},
+        {"key": "compare", "used": None, "limit": None, "href": url_for("forecast.planner_page"), "pro_only": True},
+        {"key": "statement", "used": None, "limit": None, "href": url_for("statement.statement_page"), "pro_only": True},
+    ]
+    return render_template("plans.html", info=info, req=req, notices=notices, free=pl.FREE, pro=pl.PRO, benefits=benefits,
                            price_text=(os.environ.get("PRO_PRICE_TEXT") or "").strip()[:200],
+                           pay_info=_pay_info(),
                            contact_text=(os.environ.get("UPGRADE_CONTACT") or "").strip()[:200])
 
 
@@ -88,13 +100,84 @@ def plans_request():
     return redirect(url_for("plans.plans_page"))
 
 
+def _pay_info():
+    """How to pay, written by the owner in the PRO_PAY_INFO environment variable (for example the bKash number). Nothing is
+    invented here: when it is not set, the page shows no payment form."""
+    return (os.environ.get("PRO_PAY_INFO") or "").strip()[:240]
+
+
+PAY_METHODS = ("bkash", "nagad", "rocket", "bank", "other")
+_REF_RE = re.compile(r"^[A-Z0-9]{6,24}$")
+
+
+@bp.route("/plans/payment", methods=["POST"])
+@login_required
+def plans_payment():
+    """The person says how they paid (method + transaction ID). The owner checks it in the bKash/Nagad/bank app and then
+    switches Pro on. One transaction ID can be used only once, by anybody."""
+    if is_demo():
+        flash(_t("Register a free account first.", "আগে বিনামূল্যে অ্যাকাউন্ট খুলুন।"), "error")
+        return redirect(url_for("plans.plans_page"))
+    if not _pay_info():
+        flash(_t("Payment details are not set up yet. Press I want Pro and we will contact you.",
+                 "পেমেন্টের তথ্য এখনো দেওয়া হয়নি। আমি Pro চাই চাপুন, আমরা যোগাযোগ করব।"), "error")
+        return redirect(url_for("plans.plans_page"))
+    u = current_user()
+    uid = u["id"]
+    key = "planpay:%s" % uid
+    if throttle_blocked(key, 6, 3600):
+        flash(_t("Too many tries. Please try again later.", "অনেকবার চেষ্টা হয়েছে। একটু পরে আবার চেষ্টা করুন।"), "error")
+        return redirect(url_for("plans.plans_page"))
+    throttle_hit(key)
+    method = (request.form.get("method") or "").strip().lower()
+    ref = re.sub(r"\s+", "", request.form.get("ref") or "").upper()
+    from4 = re.sub(r"\D", "", request.form.get("from4") or "")[-4:]
+    amount = _A.to_float(request.form.get("amount"), 0, 1000000) if (request.form.get("amount") or "").strip() else 0
+    if method not in PAY_METHODS or not _REF_RE.match(ref) or amount is None:
+        flash(_t("Please choose how you paid and type the transaction ID (6 to 24 letters or digits, no spaces).",
+                 "কীভাবে দিয়েছেন তা বেছে নিন এবং লেনদেন আইডি লিখুন (৬ থেকে ২৪টা অক্ষর বা সংখ্যা, ফাঁকা ছাড়া)।"), "error")
+        return redirect(url_for("plans.plans_page"))
+    note = clip(request.form.get("note"), 300)
+    same = _t("That transaction ID was already submitted. If you think this is a mistake, contact us.",
+              "এই লেনদেন আইডি আগেই জমা হয়েছে। ভুল মনে হলে আমাদের জানান।")
+    conn = get_db()
+    try:
+        if conn.execute("SELECT 1 FROM plan_requests WHERE pay_ref=?", (ref,)).fetchone():
+            conn.close()
+            flash(same, "error")
+            return redirect(url_for("plans.plans_page"))
+        open_req = conn.execute("SELECT id FROM plan_requests WHERE user_id=? AND status='open' ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+        if open_req:
+            conn.execute("UPDATE plan_requests SET pay_method=?, pay_ref=?, pay_amount=?, pay_from4=?, note=? WHERE id=?",
+                         (method, ref, float(amount or 0), from4, note or "", open_req["id"]))
+        else:
+            conn.execute("INSERT INTO plan_requests (user_id, note, pay_method, pay_ref, pay_amount, pay_from4) VALUES (?,?,?,?,?,?)",
+                         (uid, note or "", method, ref, float(amount or 0), from4))
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        conn.close()
+        flash(same, "error")                       # the database index refused a second use of the same ID
+        return redirect(url_for("plans.plans_page"))
+    conn.close()
+    log_activity("plan_payment", u["email"], "%s ...%s" % (method, ref[-4:]))
+    _A._run_bg(_A.send_plan_request_email, u["name"], u["email"], "Payment submitted (%s)." % method)
+    flash(_t("Thank you. We will check the payment and switch Pro on. You will see it here.",
+             "ধন্যবাদ। আমরা পেমেন্ট যাচাই করে Pro চালু করব। এখানেই দেখতে পাবেন।"), "success")
+    return redirect(url_for("plans.plans_page"))
+
+
 # ── admin ─────────────────────────────────────────────────────────
 def admin_data(conn, today):
     """Numbers and the open requests for the admin page (names and e-mail only, no records)."""
     pro_rows = conn.execute("SELECT id, name, email, plan_until FROM users WHERE plan='pro' AND role<>'demo' "
                             "ORDER BY plan_until DESC, id DESC LIMIT 100").fetchall()
     active = [r for r in pro_rows if pl.pro_active("pro", r["plan_until"], today)]
-    reqs = conn.execute("SELECT r.id, r.note, r.created_at, u.name, u.email FROM plan_requests r JOIN users u ON u.id=r.user_id "
+    reqs = conn.execute("SELECT r.id, r.note, r.created_at, r.pay_method, r.pay_ref, r.pay_amount, r.pay_from4, u.name, u.email "
+                        "FROM plan_requests r JOIN users u ON u.id=r.user_id "
                         "WHERE r.status='open' ORDER BY r.id LIMIT 100").fetchall()
     waiting = []
     for r in reqs:
@@ -103,7 +186,8 @@ def admin_data(conn, today):
         except ValueError:
             days = 0
         waiting.append({"id": r["id"], "name": r["name"], "email": r["email"], "note": r["note"],
-                        "created_at": r["created_at"], "days": max(days, 0)})
+                        "created_at": r["created_at"], "days": max(days, 0), "pay_method": r["pay_method"] or "",
+                        "pay_ref": r["pay_ref"] or "", "pay_amount": float(r["pay_amount"] or 0), "pay_from4": r["pay_from4"] or ""})
     recent = conn.execute("SELECT action, target, detail, created_at FROM activity_log WHERE action IN ('plan_grant','plan_revoke') "
                           "ORDER BY id DESC LIMIT 10").fetchall()
     return {"pro": active, "expired": len(pro_rows) - len(active), "requests": waiting, "choices": pl.GRANT_CHOICES, "recent": recent}
@@ -123,7 +207,7 @@ def _back():
 
 
 def _find(conn, email):
-    return conn.execute("SELECT id, email, plan, plan_until FROM users WHERE LOWER(email)=? AND role<>'demo'",
+    return conn.execute("SELECT id, name, email, email_verified, role, plan, plan_until FROM users WHERE LOWER(email)=? AND role<>'demo'",
                         ((email or "").strip().lower(),)).fetchone()
 
 
@@ -151,6 +235,8 @@ def admin_grant():
     conn.commit()
     conn.close()
     log_activity("plan_grant", u["email"], "pro until %s" % until)
+    if not _A.needs_verification(u):                    # an address nobody confirmed gets no mail
+        _A._run_bg(_A.send_pro_on_email, u["id"], u["email"], u["name"], until)
     flash("Pro is on for %s until %s." % (u["email"], until), "success")
     return _back()
 

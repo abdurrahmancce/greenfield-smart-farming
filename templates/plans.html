@@ -18,6 +18,16 @@
 .pn-note{font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.6}
 .pn-use{height:8px;border-radius:99px;background:var(--bg);border:1px solid var(--border);overflow:hidden;margin:6px 0}
 .pn-use i{display:block;height:100%;background:#43A047}
+.bn-row{display:flex;align-items:center;gap:12px;padding:11px 4px;border-bottom:1px solid var(--border)}
+.bn-row:last-child{border-bottom:0}
+.bn-ic{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(67,160,71,.14);flex-shrink:0}
+.bn-main{flex:1;min-width:0}.bn-main b{display:block;font-size:14px}.bn-main span{font-size:12.5px;color:var(--muted)}
+.bn-val{font-weight:800;font-size:14px;white-space:nowrap}
+.bn-lock{opacity:.62}
+.bn-pill{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;border:1px solid var(--border);margin-left:6px}
+.bn-row a{color:inherit;text-decoration:none;display:contents}
+.pay-box{background:var(--bg);border:1px dashed var(--border);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:14px;line-height:1.6;white-space:pre-line}
+.pay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
 </style>
 {% endblock %}
 
@@ -59,12 +69,37 @@
 </div>
 </div>
 
+<div class="card" style="margin-bottom:18px" data-live="plans-benefits">
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-gift"></i> {{ T('What your plan gives you', 'আপনার প্ল্যানে যা পাচ্ছেন') }}</h3></div>
+  <div class="card-body">
+    {% set meta = {
+      'scans':     ('fa-microscope', T('AI photo disease checks today', 'আজকের AI ছবি-পরীক্ষা'), T('Resets at midnight, Bangladesh time', 'বাংলাদেশ সময় মধ্যরাতে নতুন হয়')),
+      'batches':   ('fa-egg', T('Open poultry batches', 'চালু হাঁস-মুরগির ব্যাচ'), T('Close a batch to free a place', 'ব্যাচ বন্ধ করলে জায়গা খালি হয়')),
+      'saved':     ('fa-floppy-disk', T('Saved plans (Plan before planting)', 'সংরক্ষিত পরিকল্পনা (চাষের আগে হিসাব)'), T('Keep each what-if and open it again later', 'প্রতিটি হিসাব রেখে পরে আবার খুলুন')),
+      'compare':   ('fa-table-columns', T('Compare saved plans side by side', 'সংরক্ষিত পরিকল্পনা পাশাপাশি তুলনা'), T('See which crop plan earns most for your own numbers', 'আপনার নিজের সংখ্যায় কোন ফসলে বেশি আয় তা দেখুন')),
+      'statement': ('fa-file-invoice-dollar', T('Financial statement', 'আর্থিক বিবরণী'), T('Crops and poultry together, by month; print, PDF, CSV', 'ফসল ও হাঁস-মুরগি একসাথে, মাস অনুযায়ী; প্রিন্ট, PDF, CSV'))} %}
+    {% for b in benefits %}{% set m = meta[b.key] %}{% set locked = b.pro_only and not info.pro %}
+    <div class="bn-row {{ 'bn-lock' if locked }}">
+      <div class="bn-ic"><i class="fas {{ m[0] }}"></i></div>
+      <div class="bn-main"><b>{{ m[1] }}{% if b.pro_only %}<span class="bn-pill">Pro</span>{% endif %}</b><span>{{ m[2] }}</span></div>
+      {% if locked %}<div class="bn-val">🔒</div>
+      {% elif b.limit is not none %}<div class="bn-val">{{ b.used }} / {{ b.limit }}</div>
+      {% else %}<div class="bn-val">✓</div>{% endif %}
+      {% if not locked %}<a class="btn btn-secondary" style="padding:5px 12px;font-size:12.5px;display:inline-block" href="{{ b.href }}">{{ T('Open', 'খুলুন') }}</a>{% endif %}
+    </div>
+    {% endfor %}
+    {% if not info.pro %}<div class="pn-note">{{ T('Locked items open as soon as the team switches Pro on for you; this page updates by itself.', 'টিম Pro চালু করলেই তালা-দেওয়া সুবিধাগুলো খুলে যায়; এই পাতা নিজে থেকেই বদলায়।') }}</div>{% endif %}
+  </div>
+</div>
+
 <div class="card" style="margin-bottom:18px">
   <div class="card-header"><h3 class="card-title"><i class="fas fa-scale-balanced"></i> {{ T('Free and Pro side by side', 'Free ও Pro পাশাপাশি') }}</h3></div>
   <div class="card-body" style="overflow-x:auto">
     <table class="pn-table"><thead><tr><th></th><th>Free</th><th>Pro</th></tr></thead><tbody>
       <tr><td>{{ T('AI photo disease checks per day', 'দিনে AI ছবি দিয়ে রোগ-পরীক্ষা') }}</td><td>{{ free.scans_per_day }}</td><td>{{ pro.scans_per_day }}</td></tr>
       <tr><td>{{ T('Open poultry batches at the same time', 'একসাথে চালু হাঁস-মুরগির ব্যাচ') }}</td><td>{{ free.poultry_batches }}</td><td>{{ pro.poultry_batches }}</td></tr>
+      <tr><td>{{ T('Saved plans in Plan before planting', 'চাষের আগে হিসাবে সংরক্ষিত পরিকল্পনা') }}</td><td>{{ free.saved_plans }}</td><td>{{ pro.saved_plans }}</td></tr>
+      <tr><td>{{ T('Compare saved plans side by side', 'সংরক্ষিত পরিকল্পনা পাশাপাশি তুলনা') }}</td><td>—</td><td>✓</td></tr>
       <tr><td>{{ T('Financial statement: crops and poultry together, by month, with print/PDF and CSV', 'আর্থিক বিবরণী: ফসল ও হাঁস-মুরগি একসাথে, মাস ধরে, প্রিন্ট/PDF ও CSV সহ') }}{{ new_pill('plans:statement') }}</td><td>—</td><td>✓</td></tr>
       <tr><td>{{ T('Farms, notes, irrigation, income & expenses, weather, fertilizer calculator, symptom checker, poultry records, CSV and printable farm and poultry reports', 'খামার, নোট, সেচ, আয়-ব্যয়, আবহাওয়া, সার ক্যালকুলেটর, লক্ষণ-পরীক্ষা, হাঁস-মুরগির রেকর্ড, CSV ও প্রিন্টযোগ্য রিপোর্ট') }}</td><td>✓</td><td>✓</td></tr>
       <tr><td>{{ T('Your data stays yours and can be downloaded or deleted any time', 'আপনার ডেটা আপনারই; যেকোনো সময় ডাউনলোড বা মুছে ফেলা যায়') }}</td><td>✓</td><td>✓</td></tr>
@@ -91,5 +126,38 @@
     {% endif %}
   </div>
 </div>
-{% endif %}</div>
+{% endif %}
+{% if pay_info %}
+<div class="card" style="margin-top:18px">
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-wallet"></i> {{ T('Paid already? Tell us how', 'টাকা দিয়েছেন? জানিয়ে দিন') if not info.pro else T('Renew Pro', 'Pro নবায়ন') }}</h3></div>
+  <div class="card-body">
+    <div class="pay-box">{{ pay_info }}</div>
+    {% if price_text %}<div class="pn-note" style="margin:0 0 10px"><strong>{{ T('Price', 'দাম') }}:</strong> {{ price_text }}</div>{% endif %}
+    {% if req and req.status == 'open' and req.pay_ref %}
+      <p style="margin:0 0 12px">✅ {{ T('We received your payment note', 'আপনার পেমেন্টের তথ্য পেয়েছি') }} ({{ req.pay_method|upper }} · {{ T('ID ending', 'আইডির শেষ') }} <strong>{{ req.pay_ref[-4:] }}</strong>{% if req.pay_amount %} · ৳{{ '%g'|format(req.pay_amount) }}{% endif %}). {{ T('We check it and switch Pro on. Typed a wrong ID? Send it again below.', 'আমরা যাচাই করে Pro চালু করব। ভুল আইডি দিলে নিচে আবার পাঠান।') }}</p>
+    {% endif %}
+    <form method="POST" action="{{ url_for('plans.plans_payment') }}" autocomplete="off">
+      <div class="pay-grid">
+        <div><label class="form-label" for="pay-method">{{ T('Paid with', 'কিসে দিয়েছেন') }}</label>
+          <select id="pay-method" name="method" class="form-control" required>
+            <option value="">{{ T('Choose…', 'বেছে নিন…') }}</option>
+            <option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="rocket">Rocket</option>
+            <option value="bank">{{ T('Bank transfer', 'ব্যাংক ট্রান্সফার') }}</option><option value="other">{{ T('Other', 'অন্য') }}</option>
+          </select></div>
+        <div><label class="form-label" for="pay-ref">{{ T('Transaction ID', 'লেনদেন আইডি (TrxID)') }}</label>
+          <input id="pay-ref" name="ref" class="form-control" maxlength="30" required placeholder="8N7A6D5EE7M" autocapitalize="characters"></div>
+        <div><label class="form-label" for="pay-amount">{{ T('Amount paid (৳, optional)', 'কত টাকা দিয়েছেন (৳, ঐচ্ছিক)') }}</label>
+          <input id="pay-amount" name="amount" type="number" min="0" step="any" inputmode="decimal" class="form-control"></div>
+        <div><label class="form-label" for="pay-from4">{{ T('Last 4 digits of your number (optional)', 'আপনার নম্বরের শেষ ৪ সংখ্যা (ঐচ্ছিক)') }}</label>
+          <input id="pay-from4" name="from4" class="form-control" maxlength="4" inputmode="numeric" pattern="[0-9]{0,4}"></div>
+      </div>
+      <div class="form-group" style="margin-top:10px"><input class="form-control" name="note" maxlength="300" placeholder="{{ T('Note (optional)', 'নোট (ঐচ্ছিক)') }}"></div>
+      <button class="btn btn-primary" type="submit"><i class="fas fa-paper-plane"></i> {{ T('Send payment details', 'পেমেন্টের তথ্য পাঠান') }}</button>
+    </form>
+    <div class="pn-note">{{ T('The app does not take money. You pay outside the app; we check the transaction ID in our own account and then switch Pro on. A transaction ID can be used only once.', 'অ্যাপ টাকা নেয় না। আপনি অ্যাপের বাইরে টাকা দেন; আমরা নিজেদের অ্যাকাউন্টে লেনদেন আইডি মিলিয়ে Pro চালু করি। একটা লেনদেন আইডি শুধু একবারই ব্যবহার করা যায়।') }}
+      <a href="{{ url_for('legal.terms') }}">{{ T('Terms', 'শর্ত') }}</a> · <a href="{{ url_for('legal.privacy') }}">{{ T('Privacy', 'গোপনীয়তা') }}</a></div>
+  </div>
+</div>
+{% endif %}
+</div>
 {% endblock %}

@@ -5,6 +5,11 @@
 
 {% block head %}
 <style>
+.pl-save{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.pl-save input[type=text]{flex:1;min-width:160px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font-size:13px}
+.pl-star{color:#F59E0B}
+.pl-pro{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;background:#E8F5E9;color:#1B5E20;border-radius:99px;padding:2px 8px;margin-left:6px}
+[data-theme="dark"] .pl-pro{background:#1B3A22;color:#A5D6A7}
 .pl-note{font-size:12.5px;color:var(--muted);line-height:1.55}
 .pl-warn{background:#FFF8E1;border:1px solid #FFE082;color:#6D4C00;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.55;margin-bottom:16px}
 .pl-err{background:#FFEBEE;border:1px solid #EF9A9A;color:#B71C1C;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:14px}
@@ -42,8 +47,8 @@
 {% block content %}
 <div class="pl-warn">
   <b>{{ tr('Please read:','অনুগ্রহ করে পড়ুন:') }}</b>
-  {{ tr('This is simple arithmetic, not artificial intelligence: area × yield per acre × price − the costs you enter. Nothing is stored. We do not know your costs, so none are filled in — type your own. Weather, disease and market swings are not included, so the real result can be far from the range shown.',
-        'এটি কৃত্রিম বুদ্ধিমত্তা নয়, সাধারণ হিসাব: আয়তন × একর-প্রতি ফলন × দাম − আপনার দেওয়া খরচ। কিছুই জমা রাখা হয় না। আপনার খরচ আমরা জানি না, তাই কোনো খরচ বসানো নেই — নিজের খরচ লিখুন। আবহাওয়া, রোগ ও বাজারের ওঠানামা হিসাবে নেই, তাই আসল ফল দেখানো সীমা থেকে অনেক আলাদা হতে পারে।') }}
+  {{ tr('This is simple arithmetic, not artificial intelligence: area × yield per acre × price − the costs you enter. Nothing is stored unless you press Save. We do not know your costs, so none are filled in — type your own. Weather, disease and market swings are not included, so the real result can be far from the range shown.',
+        'এটি কৃত্রিম বুদ্ধিমত্তা নয়, সাধারণ হিসাব: আয়তন × একর-প্রতি ফলন × দাম − আপনার দেওয়া খরচ। আপনি “সংরক্ষণ করুন” না চাপা পর্যন্ত কিছুই জমা রাখা হয় না। আপনার খরচ আমরা জানি না, তাই কোনো খরচ বসানো নেই — নিজের খরচ লিখুন। আবহাওয়া, রোগ ও বাজারের ওঠানামা হিসাবে নেই, তাই আসল ফল দেখানো সীমা থেকে অনেক আলাদা হতে পারে।') }}
   {{ tr('The built-in yield is the national average from the BBS Yearbook of Agricultural Statistics 2023, and the price is a sample wholesale price reduced to',
         'বিল্ট-ইন ফলন বিবিএসের কৃষি পরিসংখ্যান বার্ষিকী ২০২৩-এর জাতীয় গড়, আর দাম নমুনা পাইকারি দামের') }} {{ factor }}%
   {{ tr('(farm-gate is usually lower than wholesale). Rice means milled rice, not paddy. Enter your own yield and price for a better estimate.',
@@ -135,6 +140,51 @@
       <tr><th>{{ tr('Price','দাম') }}</th><th>{{ tr('Per kg','কেজি-প্রতি') }}</th><th>{{ tr('Profit / loss','লাভ / ক্ষতি') }}</th></tr>
       {% for p in r.price_steps %}<tr><td>{% if p.pct == 0 %}{{ tr('As entered','দেওয়া দাম') }}{% elif p.pct < 0 %}{{ p.pct }}%{% else %}+{{ p.pct }}%{% endif %}</td><td>৳{{ '%g'|format(p.price) }}</td><td class="{{ 'pl-neg' if p.profit < 0 else 'pl-pos' }}"><b>{{ p.profit|money }}</b></td></tr>{% endfor %}
     </table></div>
+  </div>
+  {% if can_save %}
+  <div class="card-body" style="padding-top:0">
+    <form class="pl-save" method="POST" action="{{ url_for('forecast.planner_save') }}">
+      <input type="hidden" name="crop" value="{{ s.crop }}"><input type="hidden" name="area" value="{{ s.area }}">
+      <input type="hidden" name="price" value="{{ s.price }}"><input type="hidden" name="yield" value="{{ s.yield }}">
+      {% for k, v in s.costs.items() %}{% if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+      <input type="text" name="name" maxlength="60" placeholder="{{ tr('Name (optional)','নাম (ঐচ্ছিক)') }}" aria-label="{{ tr('Plan name','পরিকল্পনার নাম') }}">
+      <button class="btn btn-primary" type="submit"><i class="fas fa-bookmark"></i> {{ tr('Save this plan','এই হিসাব সংরক্ষণ করুন') }}</button>
+      <span class="pl-note">{{ saved|length }}/{{ saved_limit }} {{ tr('saved','সংরক্ষিত') }}</span>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if saved %}
+<div class="card pl-card">
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-bookmark"></i> {{ tr('My saved plans','আমার সংরক্ষিত হিসাব') }} <span class="pl-note">· {{ saved|length }}/{{ saved_limit }}</span>{% if is_pro %}<span class="pl-pro">PRO</span>{% endif %}</h3></div>
+  <div class="card-body">
+    {% if is_pro %}
+    <div class="pl-wrap"><table class="pl-table">
+      <tr><th>{{ tr('Plan','হিসাব') }}</th><th>{{ tr('Acres','একর') }}</th><th>{{ tr('Income','আয়') }}</th><th>{{ tr('Costs','খরচ') }}</th><th>{{ tr('Profit: low','লাভ: কম') }}</th><th>{{ tr('typical','সাধারণ') }}</th><th>{{ tr('high','বেশি') }}</th><th>{{ tr('Typical / acre','সাধারণ / একর') }}</th><th></th></tr>
+      {% for x in saved %}<tr>
+        <td><a href="{{ url_for('forecast.planner_page') }}?{{ x.query }}">{{ x.name }}</a>{% if x.id == best_id %} <span class="pl-star" title="{{ tr('Best typical profit per acre','একরে সেরা সাধারণ লাভ') }}">★</span>{% endif %}</td>
+        <td>{{ '%g'|format(x.area) }}</td><td>{{ x.revenue|money }}</td><td>{{ x.cost|money }}</td>
+        <td class="{{ 'pl-neg' if x.profit_low < 0 else '' }}">{{ x.profit_low|money }}</td>
+        <td class="{{ 'pl-neg' if x.profit_typ < 0 else '' }}"><b>{{ x.profit_typ|money }}</b></td>
+        <td class="{{ 'pl-neg' if x.profit_high < 0 else '' }}">{{ x.profit_high|money }}</td>
+        <td>{{ (x.profit_typ / x.area)|money if x.area else '—' }}</td>
+        <td><form method="POST" action="{{ url_for('forecast.planner_saved_delete', pid=x.id) }}" data-confirm="{{ tr('Delete this saved plan?','এই হিসাবটি মুছবেন?') }}"><button class="btn btn-sm" type="submit" aria-label="{{ tr('Delete','মুছুন') }}"><i class="fas fa-trash"></i></button></form></td>
+      </tr>{% endfor %}
+    </table></div>
+    <p class="pl-note" style="margin-top:8px">{{ tr('★ marks the plan with the best typical profit per acre. These are your own estimates, not forecasts.','★ চিহ্ন একরে সেরা সাধারণ লাভের হিসাব। এগুলো আপনার নিজের আনুমানিক হিসাব, পূর্বাভাস নয়।') }}</p>
+    {% else %}
+    <div class="pl-wrap"><table class="pl-table">
+      <tr><th>{{ tr('Plan','হিসাব') }}</th><th>{{ tr('Acres','একর') }}</th><th>{{ tr('Typical profit','সাধারণ লাভ') }}</th><th></th></tr>
+      {% for x in saved %}<tr>
+        <td><a href="{{ url_for('forecast.planner_page') }}?{{ x.query }}">{{ x.name }}</a></td><td>{{ '%g'|format(x.area) }}</td>
+        <td class="{{ 'pl-neg' if x.profit_typ < 0 else '' }}">{{ x.profit_typ|money }}</td>
+        <td><form method="POST" action="{{ url_for('forecast.planner_saved_delete', pid=x.id) }}" data-confirm="{{ tr('Delete this saved plan?','এই হিসাবটি মুছবেন?') }}"><button class="btn btn-sm" type="submit" aria-label="{{ tr('Delete','মুছুন') }}"><i class="fas fa-trash"></i></button></form></td>
+      </tr>{% endfor %}
+    </table></div>
+    <p class="pl-note" style="margin-top:8px">🔒 {{ tr('With Pro you can also compare saved plans side by side (income, costs, low/typical/high profit, profit per acre). Ask for Pro on the','Pro নিলে সংরক্ষিত হিসাবগুলো পাশাপাশি তুলনা করা যায় (আয়, খরচ, কম/সাধারণ/বেশি লাভ, একরে লাভ)। Pro চাইতে') }} <a href="{{ url_for('plans.plans_page') }}">{{ tr('Plans page','Plans পাতায় যান') }}</a>.</p>
+    {% endif %}
   </div>
 </div>
 {% endif %}

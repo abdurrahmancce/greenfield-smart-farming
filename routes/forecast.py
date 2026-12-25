@@ -1,4 +1,6 @@
 """Forecast routes (blueprint). Shared helpers are imported from app.py, which registers this blueprint after defining them."""
+from urllib.parse import urlencode
+
 from flask import Blueprint
 
 import forecast as fc
@@ -8,16 +10,23 @@ bp = Blueprint("forecast", __name__)
 from app import (
     _MARKET_FALLBACK,
     _utcnow_str,
+    clip,
+    current_user,
     datetime,
     farm_tasks,
     flash,
     get_db,
+    is_admin,
+    is_demo,
     login_required,
     owned_farm_id,
+    plan_info,
     redirect,
     render_template,
     request,
     session,
+    throttle_blocked,
+    throttle_hit,
     timedelta,
     timezone,
     to_float,
@@ -130,11 +139,9 @@ PLAN_COST_LABELS = {
     "other": ("Other (land prep, harvest, transport)", "অন্যান্য (জমি তৈরি, ফসল তোলা, পরিবহন)"),
 }
 
-@bp.route("/planner")
-@login_required
-def planner_page():
-    uid = session["user_id"]
-    args = request.args
+def _run_plan(uid, args):
+    """Read the plan inputs (from the address bar or a form), check them and do the arithmetic.
+    Returns (state, result, error, price_src, price_note)."""
     ck = (args.get("crop") or "").strip().lower()
     state = {"crop": ck, "area": args.get("area", ""), "price": args.get("price", ""), "yield": args.get("yield", ""),
              "costs": {k: args.get(k, "") for k in fc.PLAN_COSTS}}
@@ -167,7 +174,83 @@ def planner_page():
             result = fc.plan_crop(ck, area, price, costs, yield_in)
             if not result["ok"]:
                 error, result = result["reason"], None
+    return state, result, error, price_src, price_note
+
+
+def _plan_query(state):
+    """The inputs as a short address-bar query, built only from what was already checked."""
+    q = {"crop": state["crop"], "area": state["area"], "price": state["price"], "yield": state["yield"]}
+    q.update(state["costs"])
+    return urlencode({k: str(v).strip()[:20] for k, v in q.items() if str(v).strip()})
+
+
+@bp.route("/planner")
+@login_required
+def planner_page():
+    uid = session["user_id"]
+    state, result, error, price_src, price_note = _run_plan(uid, request.args)
+    conn = get_db()
+    info = plan_info(conn, uid, is_admin(current_user()))
+    saved = conn.execute("SELECT id, name, crop, query, area, revenue, cost, profit_low, profit_typ, profit_high, created_at "
+                         "FROM saved_plans WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,)).fetchall()
+    conn.close()
+    best = None
+    for r in saved:                                   # the plan that earns most per acre, for the star in the comparison
+        if (r["area"] or 0) > 0 and (best is None or (r["profit_typ"] / r["area"]) > best[0]):
+            best = ((r["profit_typ"] / r["area"]), r["id"])
     return render_template("planner.html", crops=PLAN_CROPS, cost_labels=PLAN_COST_LABELS, cost_keys=fc.PLAN_COSTS,
                            s=state, r=result, error=error, price_src=price_src, price_note=price_note,
                            compare=fc.compare_crops(_MARKET_FALLBACK), factor=int(fc.FARMGATE_FACTOR * 100),
-                           spread=int(fc.SPREAD * 100), maund=int(fc.MAUND_KG), unverified=fc.UNVERIFIED)
+                           spread=int(fc.SPREAD * 100), maund=int(fc.MAUND_KG), unverified=fc.UNVERIFIED,
+                           saved=saved, saved_limit=info["limits"]["saved_plans"], is_pro=info["pro"],
+                           best_id=(best[1] if best and len(saved) > 1 else None), can_save=not is_demo())
+
+
+@bp.route("/planner/save", methods=["POST"])
+@login_required
+def planner_save():
+    if is_demo():
+        flash("Register a free account first; the demo account cannot save plans.", "error")
+        return redirect(url_for("forecast.planner_page"))
+    uid = session["user_id"]
+    key = "plansave:%s" % uid
+    if throttle_blocked(key, 30, 3600):
+        flash("Too many saves. Please try again later.", "error")
+        return redirect(url_for("forecast.planner_page"))
+    throttle_hit(key)
+    state, result, error, _src, _note = _run_plan(uid, request.form)
+    if not result:
+        flash("This plan could not be saved: please check the crop, land size and numbers.", "error")
+        return redirect(url_for("forecast.planner_page"))
+    query = _plan_query(state)
+    back = url_for("forecast.planner_page") + ("?" + query if query else "")
+    conn = get_db()
+    info = plan_info(conn, uid, is_admin(current_user()))
+    n = conn.execute("SELECT COUNT(*) FROM saved_plans WHERE user_id=?", (uid,)).fetchone()[0]
+    limit = info["limits"]["saved_plans"]
+    if n >= limit:
+        conn.close()
+        flash("You have %d saved plans, the most your plan allows. Delete one first%s." %
+              (n, "" if info["pro"] else ", or ask for Pro on the Plans page for more"), "error")
+        return redirect(back)
+    ck = state["crop"]
+    name = clip(request.form.get("name"), 60) or ("%s · %g ac" % (PLAN_CROPS[ck][0], result["area"]))
+    conn.execute("INSERT INTO saved_plans (user_id, name, crop, query, area, revenue, cost, profit_low, profit_typ, profit_high) "
+                 "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                 (uid, name, ck, query, float(result["area"]), float(result["revenue"][1]), float(result["cost"] or 0),
+                  float(result["profit"][0]), float(result["profit"][1]), float(result["profit"][2])))
+    conn.commit()
+    conn.close()
+    flash("Plan saved.", "success")
+    return redirect(back)
+
+
+@bp.route("/planner/saved/<int:pid>/delete", methods=["POST"])
+@login_required
+def planner_saved_delete(pid):
+    conn = get_db()
+    conn.execute("DELETE FROM saved_plans WHERE id=? AND user_id=?", (pid, session["user_id"]))
+    conn.commit()
+    conn.close()
+    flash("Saved plan deleted.", "success")
+    return redirect(url_for("forecast.planner_page"))

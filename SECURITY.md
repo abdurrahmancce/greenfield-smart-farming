@@ -49,3 +49,10 @@ Please open a private security advisory on GitHub (Security tab) instead of a pu
 - Pro-on e-mail (v61): sent only to the confirmed address of the account that was switched on (never demo or unconfirmed addresses), fixed subject, only the escaped name and the end date in the body, at most one per person per hour, in a background thread.
 - Financial statement (v62): Pro only, checked on the server for the page, the printable view and the CSV (Free users are sent back to the explanation and get no numbers). Every query is limited to the signed-in person's own rows with written-out SQL; periods are validated (at most five years, never after today); 40 requests per 10 minutes per person; CSV cells that start with a formula character are neutralised and the file is `no-store`. The statement states that it is an unaudited summary of the person's own entries.
 - **"New" pills (v63):** `new_seen` stores only user, screen name and an update number (no content). `/api/new-seen` needs sign-in, is limited to 90 calls per 10 minutes, ignores any screen name no update mentions, and is included in "Download my data" and removed when the account is deleted.
+
+## v65: payments note, saved plans, passwords
+- **Payment note (`/plans/payment`):** the app never takes money. A person only records the method and transaction ID; the owner checks it in the bKash/Nagad/bank app before switching Pro on. The ID is upper-cased, 6-24 letters/digits, and can be used once by anybody (checked in code and by a unique database index). 6 tries per hour per person. The ID is not included in "Download my data".
+- **Saved plans:** calculated again on the server from the form (nothing the browser says about profit is trusted), 30 saves per hour, each person sees and deletes only their own, deleted with the account.
+- **Passwords:** a common password with up to four digits/symbols added (for example `password1234`) is refused.
+- **Privacy and Terms** pages are public and describe only what the code does.
+

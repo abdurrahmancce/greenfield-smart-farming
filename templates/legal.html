@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+<html lang="{{ 'bn' if is_bn else 'en' }}">
+<head>
+  <script nonce="{{ csp_nonce }}">
+    (function () { var s = localStorage.getItem('gf-theme'); if (s === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); })();
+  </script>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover"/>
+  <title>{% if page == 'privacy' %}{{ T('Privacy Policy', 'গোপনীয়তা নীতি') }}{% else %}{{ T('Terms of Use', 'ব্যবহারের শর্ত') }}{% endif %} — GreenField Smart Farming</title>
+  <meta name="description" content="{{ T('How GreenField Smart Farming handles your data, and the rules for using it.', 'GreenField Smart Farming আপনার ডেটা কীভাবে সামলায়, আর ব্যবহারের নিয়ম।') }}"/>
+  <meta name="theme-color" content="#1B5E20"/>
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&family=Hind+Siliguri:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fontawesome/css/all.min.css') }}"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+  <style>
+    body{margin:0}
+    .lg-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;background:#0A120C;color:#fff}
+    .lg-bar a{color:#fff;text-decoration:none;font-weight:700}
+    .lg-links{display:flex;gap:16px;font-size:14px;flex-wrap:wrap}
+    .lg-main{max-width:820px;margin:0 auto;padding:26px 16px 70px}
+    .lg-main h1{font-size:28px;margin:0 0 6px}
+    .lg-meta{color:var(--muted);font-size:13px;margin-bottom:18px}
+    .lg-sum{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:14px 18px;margin-bottom:22px}
+    .lg-sum ul,.lg-main ul{margin:8px 0 0;padding-left:22px;line-height:1.75;list-style:disc}
+    .lg-main h2{font-size:18px;margin:26px 0 6px}
+    .lg-main p{line-height:1.75;margin:8px 0}
+    .lg-main table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+    .lg-main th,.lg-main td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+    .lg-note{font-size:13px;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <header class="lg-bar">
+    <a href="{{ url_for('index') }}"><i class="fas fa-seedling" aria-hidden="true"></i> GreenField</a>
+    <nav class="lg-links" aria-label="Pages">
+      <a href="{{ url_for('legal.privacy') }}">{{ T('Privacy', 'গোপনীয়তা') }}</a>
+      <a href="{{ url_for('legal.terms') }}">{{ T('Terms', 'শর্ত') }}</a>
+      <a href="{{ url_for('login') }}">{{ T('Sign in', 'সাইন ইন') }}</a>
+    </nav>
+  </header>
+  <main class="lg-main">
+{% if page == 'privacy' %}
+    <h1>{{ T('Privacy Policy', 'গোপনীয়তা নীতি') }}</h1>
+    <div class="lg-meta">{{ T('Last updated', 'সর্বশেষ হালনাগাদ') }}: {{ updated }}</div>
+    <div class="lg-sum"><strong>{{ T('In short', 'সংক্ষেপে') }}</strong>
+      <ul>
+        <li>{{ T('We keep what you type into the app so it can work for you. Your data is stored online, not only on your phone.', 'আপনি অ্যাপে যা লেখেন তা রাখা হয় যাতে অ্যাপ আপনার কাজে লাগে। ডেটা শুধু আপনার ফোনে নয়, অনলাইনে জমা থাকে।') }}</li>
+        <li>{{ T('We do not sell your data and we show no advertising.', 'আমরা আপনার ডেটা বিক্রি করি না, কোনো বিজ্ঞাপনও দেখাই না।') }}</li>
+        <li>{{ T('You can download all your data or delete your account yourself, any time.', 'আপনি নিজেই যেকোনো সময় সব ডেটা ডাউনলোড করতে বা অ্যাকাউন্ট মুছতে পারেন।') }}</li>
+      </ul></div>
+
+    <h2>1. {{ T('Who is responsible', 'কে দায়িত্বে') }}</h2>
+    <p>{{ T('GreenField Smart Farming is run by its owner, Abdur Rahman (Chittagong, Bangladesh).', 'GreenField Smart Farming চালান এর মালিক আব্দুর রহমান (চট্টগ্রাম, বাংলাদেশ)।') }}
+      {% if contact %}{{ T('Contact', 'যোগাযোগ') }}: <strong>{{ contact }}</strong>{% else %}{{ T('Contact details are on the Plans page after you sign in.', 'যোগাযোগের তথ্য সাইন ইনের পর প্ল্যান পাতায় আছে।') }}{% endif %}</p>
+
+    <h2>2. {{ T('What we collect', 'আমরা কী সংগ্রহ করি') }}</h2>
+    <ul>
+      <li><strong>{{ T('Account', 'অ্যাকাউন্ট') }}:</strong> {{ T('name, e-mail, and your password stored only as a one-way scramble (a hash), never as readable text. With Google sign-in we receive your name, e-mail and Google account ID from Google.', 'নাম, ইমেইল, আর আপনার পাসওয়ার্ড শুধু একমুখী কোড (হ্যাশ) হিসেবে, পড়া যায় এমন লেখায় কখনো না। Google দিয়ে সাইন ইন করলে Google থেকে আপনার নাম, ইমেইল ও Google অ্যাকাউন্ট আইডি পাই।') }}</li>
+      <li><strong>{{ T('Optional profile', 'ঐচ্ছিক প্রোফাইল') }}:</strong> {{ T('phone, short bio, location, farm name, profile photo, avatar colour, only if you add them.', 'ফোন, ছোট পরিচিতি, অবস্থান, খামারের নাম, প্রোফাইল ছবি, অ্যাভাটারের রং, শুধু আপনি দিলে।') }}</li>
+      <li><strong>{{ T('Farm records you write', 'আপনার লেখা খামারের তথ্য') }}:</strong> {{ T('farms, notes, growth, irrigation, income and expenses, soil sensors, poultry records, saved plans, and your diagnosis history.', 'খামার, নোট, বৃদ্ধি, সেচ, আয়-ব্যয়, মাটি সেন্সর, হাঁস-মুরগির রেকর্ড, সংরক্ষিত পরিকল্পনা, আর রোগ-শনাক্তের ইতিহাস।') }}</li>
+      <li><strong>{{ T('Photos for the AI check', 'AI পরীক্ষার ছবি') }}:</strong> {{ T('sent to Google (Gemini) to be analysed. We keep only a small thumbnail and a fingerprint of the photo, never the full photo.', 'বিশ্লেষণের জন্য Google (Gemini)-তে পাঠানো হয়। আমরা শুধু ছোট একটা থাম্বনেইল আর ছবির একটা আঙুলের ছাপ রাখি, পুরো ছবি কখনো না।') }}</li>
+      <li><strong>{{ T('Sign-in history', 'সাইন-ইনের ইতিহাস') }}:</strong> {{ T('time, method, a browser/device label, and a partly hidden network address (like 203.0.113.x). The latest 30 are kept. It is used to warn you about sign-ins from a new device.', 'সময়, পদ্ধতি, ব্রাউজার/ডিভাইসের নাম, আর আংশিক লুকানো নেটওয়ার্ক ঠিকানা (যেমন ২০৩.০.১১৩.x)। সর্বশেষ ৩০টি রাখা হয়। নতুন ডিভাইস থেকে সাইন-ইনের সতর্কতা দিতে এটা কাজে লাগে।') }}</li>
+      <li><strong>{{ T('Usage counts', 'ব্যবহারের সংখ্যা') }}:</strong> {{ T('how many times features are used each day (for example the daily AI photo allowance). Counts only, not the content.', 'প্রতিদিন কোন ফিচার কতবার ব্যবহার হলো (যেমন দৈনিক AI ছবি-সীমা)। শুধু সংখ্যা, বিষয়বস্তু না।') }}</li>
+      <li><strong>{{ T('Cookies and device storage', 'কুকি ও ডিভাইসের সংরক্ষণ') }}:</strong> {{ T('a signed sign-in cookie, your language choice, your theme, and saved pages so the app opens with a weak connection. No advertising or tracking cookies.', 'সাইন-ইনের একটা স্বাক্ষরিত কুকি, আপনার ভাষা, থিম, আর দুর্বল নেটওয়ার্কে অ্যাপ খুলতে সংরক্ষিত পাতা। বিজ্ঞাপন বা ট্র্যাকিংয়ের কুকি নেই।') }}</li>
+    </ul>
+
+    <h2>2a. {{ T('What we use it for', 'কীসের জন্য ব্যবহার করি') }}</h2>
+    <p>{{ T('To run the features you use, keep your account safe, send the e-mails you need (confirmation, password reset, new-device warning, Pro plan), and show the owner how many people use the app. Nothing else.', 'আপনি যে ফিচার ব্যবহার করেন সেগুলো চালাতে, অ্যাকাউন্ট নিরাপদ রাখতে, প্রয়োজনীয় ইমেইল (নিশ্চিতকরণ, পাসওয়ার্ড রিসেট, নতুন-ডিভাইসের সতর্কতা, Pro প্ল্যান) পাঠাতে, আর কতজন অ্যাপ ব্যবহার করছে তা মালিককে দেখাতে। এর বাইরে কিছু না।') }}</p>
+
+    <h2>3. {{ T('Other services that handle some data', 'যেসব সেবা কিছু ডেটা সামলায়') }}</h2>
+    <table>
+      <tr><th>{{ T('Service', 'সেবা') }}</th><th>{{ T('For', 'কীসের জন্য') }}</th><th>{{ T('What it gets', 'কী পায়') }}</th></tr>
+      <tr><td>Render</td><td>{{ T('hosting the app', 'অ্যাপ হোস্টিং') }}</td><td>{{ T('everything you send to the app, while it is processed', 'অ্যাপে আপনি যা পাঠান, প্রক্রিয়া চলার সময়') }}</td></tr>
+      <tr><td>Supabase (PostgreSQL)</td><td>{{ T('the database', 'ডাটাবেস') }}</td><td>{{ T('all stored data above', 'ওপরের সব সংরক্ষিত ডেটা') }}</td></tr>
+      <tr><td>Cloudflare</td><td>{{ T('network protection; bot check when switched on', 'নেটওয়ার্ক সুরক্ষা; চালু থাকলে রোবট-যাচাই') }}</td><td>{{ T('your network address and requests', 'আপনার নেটওয়ার্ক ঠিকানা ও অনুরোধ') }}</td></tr>
+      <tr><td>Google</td><td>{{ T('sign-in; the Gemini AI photo check', 'সাইন ইন; Gemini AI ছবি-পরীক্ষা') }}</td><td>{{ T('your Google profile basics; the photos you send for checking', 'আপনার Google প্রোফাইলের মৌলিক তথ্য; পরীক্ষার জন্য পাঠানো ছবি') }}</td></tr>
+      <tr><td>OpenWeather</td><td>{{ T('weather', 'আবহাওয়া') }}</td><td>{{ T('the city or place name you look up', 'আপনি যে শহর বা জায়গার নাম খোঁজেন') }}</td></tr>
+      <tr><td>OpenStreetMap (Nominatim)</td><td>{{ T('place search on the map', 'ম্যাপে জায়গা খোঁজা') }}</td><td>{{ T('the place you type, sent from your browser', 'আপনার ব্রাউজার থেকে পাঠানো জায়গার নাম') }}</td></tr>
+      <tr><td>Brevo</td><td>{{ T('sending our e-mails', 'আমাদের ইমেইল পাঠানো') }}</td><td>{{ T('your e-mail address and the message', 'আপনার ইমেইল ঠিকানা ও বার্তা') }}</td></tr>
+    </table>
+    <p class="lg-note">{{ T('Some of these services keep data on servers outside Bangladesh. We choose them for the service they give; we cannot control how they run their own systems.', 'এর কিছু সেবা বাংলাদেশের বাইরের সার্ভারে ডেটা রাখে। সেবার জন্য এগুলো বেছে নিয়েছি; তাদের নিজস্ব সিস্টেম কীভাবে চলে তা আমরা নিয়ন্ত্রণ করতে পারি না।') }}</p>
+
+    <h2>4. {{ T('What we do not do', 'যা আমরা করি না') }}</h2>
+    <ul>
+      <li>{{ T('We do not sell or rent your data, and we do not show other farmers your records.', 'আপনার ডেটা বিক্রি বা ভাড়া দিই না, অন্য কৃষককে আপনার রেকর্ড দেখাই না।') }}</li>
+      <li>{{ T('The admin page shows account names, e-mails, plans and usage counts. The owner runs the database, so can technically reach stored data; farm records are looked at only to fix a problem you report.', 'অ্যাডমিন পাতায় অ্যাকাউন্টের নাম, ইমেইল, প্ল্যান ও ব্যবহারের সংখ্যা দেখা যায়। মালিক ডাটাবেস চালান, তাই কারিগরি দিক থেকে সংরক্ষিত ডেটায় পৌঁছাতে পারেন; খামারের রেকর্ড শুধু আপনার জানানো সমস্যা ঠিক করতে দেখা হয়।') }}</li>
+    </ul>
+
+    <h2>5. {{ T('How long we keep it', 'কতদিন রাখি') }}</h2>
+    <p>{{ T('Your data stays until you delete it or your account. Deleting your account removes your records from the live database. A nightly encrypted backup of the whole database is kept for 14 days for recovery, so deleted data can remain in an old backup for up to that long.', 'আপনি মুছলে বা অ্যাকাউন্ট মুছলে ডেটা থাকে। অ্যাকাউন্ট মুছলে আপনার রেকর্ড চালু ডাটাবেস থেকে সরে যায়। পুনরুদ্ধারের জন্য পুরো ডাটাবেসের প্রতি রাতের এনক্রিপ্ট-করা ব্যাকআপ ১৪ দিন রাখা হয়, তাই মোছা ডেটা সর্বোচ্চ ততদিন পুরনো ব্যাকআপে থাকতে পারে।') }}</p>
+
+    <h2>6. {{ T('Your choices', 'আপনার ইচ্ছা') }}</h2>
+    <ul>
+      <li>{{ T('Download everything: Profile → Download my data.', 'সব ডেটা ডাউনলোড: প্রোফাইল → আমার ডেটা ডাউনলোড।') }}</li>
+      <li>{{ T('Delete your account and records: Profile → Danger Zone.', 'অ্যাকাউন্ট ও রেকর্ড মোছা: প্রোফাইল → Danger Zone।') }}</li>
+      <li>{{ T('Correct your details: Profile. Turn off alerts or the alert sound in your browser or on the Plans page.', 'তথ্য ঠিক করা: প্রোফাইল। অ্যালার্ট বা অ্যালার্টের সাউন্ড ব্রাউজার বা প্ল্যান পাতা থেকে বন্ধ করা যায়।') }}</li>
+    </ul>
+
+    <h2>7. {{ T('Security', 'নিরাপত্তা') }}</h2>
+    <p>{{ T('The site uses HTTPS, passwords are hashed, sign-in attempts are rate-limited, and pages with your records are not cached by shared caches. No system is perfectly secure. If you find a problem, tell us and we will fix it.', 'সাইট HTTPS ব্যবহার করে, পাসওয়ার্ড হ্যাশ করা, সাইন-ইনের চেষ্টা সীমিত, আর আপনার রেকর্ডের পাতা ভাগ-করা ক্যাশে জমা হয় না। কোনো ব্যবস্থাই পুরোপুরি নিরাপদ না। সমস্যা পেলে জানান, আমরা ঠিক করব।') }}</p>
+
+    <h2>8. {{ T('Who may use it, and changes', 'কারা ব্যবহার করতে পারেন, ও পরিবর্তন') }}</h2>
+    <p>{{ T('The app is meant for farmers and other adults. When this policy changes we update the date above and mention it in "What\'s new".', 'অ্যাপটি কৃষক ও অন্য প্রাপ্তবয়স্কদের জন্য। নীতি বদলালে ওপরের তারিখ হালনাগাদ করি এবং "What\'s new"-তে জানাই।') }}</p>
+{% else %}
+    <h1>{{ T('Terms of Use', 'ব্যবহারের শর্ত') }}</h1>
+    <div class="lg-meta">{{ T('Last updated', 'সর্বশেষ হালনাগাদ') }}: {{ updated }}</div>
+    <div class="lg-sum"><strong>{{ T('In short', 'সংক্ষেপে') }}</strong>
+      <ul>
+        <li>{{ T('GreenField gives farming help: records, calculations, forecasts and AI hints. It is a guide, not a professional or a promise.', 'GreenField খামারের সহায়তা দেয়: রেকর্ড, হিসাব, পূর্বাভাস ও AI ইঙ্গিত। এটা একটা দিকনির্দেশনা, পেশাদার পরামর্শ বা প্রতিশ্রুতি না।') }}</li>
+        <li>{{ T('Before you spray, treat or medicate, follow the product label and ask your upazila agriculture or livestock officer.', 'স্প্রে, চিকিৎসা বা ওষুধ দেওয়ার আগে পণ্যের লেবেল মানুন এবং উপজেলা কৃষি বা প্রাণিসম্পদ কর্মকর্তার সাথে কথা বলুন।') }}</li>
+        <li>{{ T('Free is free. Pro is switched on by the team for days we agree with you. Nothing is charged automatically.', 'Free সবসময় ফ্রি। Pro আমাদের সাথে ঠিক করা দিনের জন্য টিম চালু করে। কিছুই নিজে থেকে কাটা হয় না।') }}</li>
+      </ul></div>
+
+    <h2>1. {{ T('Using GreenField', 'GreenField ব্যবহার') }}</h2>
+    <p>{{ T('By creating an account or using the app you accept these terms and the Privacy Policy. Give true information, keep your password to yourself, and tell us if you think someone else is using your account.', 'অ্যাকাউন্ট খুলে বা অ্যাপ ব্যবহার করে আপনি এই শর্ত ও গোপনীয়তা নীতি মেনে নিচ্ছেন। সঠিক তথ্য দিন, পাসওয়ার্ড গোপন রাখুন, আর কেউ আপনার অ্যাকাউন্ট ব্যবহার করছে মনে হলে আমাদের জানান।') }}</p>
+
+    <h2>2. {{ T('Advice is guidance only', 'পরামর্শ শুধু দিকনির্দেশনা') }}</h2>
+    <ul>
+      <li>{{ T('The AI photo check and the symptom checker give hints and a rough certainty level. They are not a diagnosis.', 'AI ছবি-পরীক্ষা ও লক্ষণ-পরীক্ষা ইঙ্গিত ও মোটামুটি নিশ্চয়তার মাত্রা দেয়। এটা রোগনির্ণয় না।') }}</li>
+      <li>{{ T('Yield, price, fertilizer and profit figures are estimates from national averages and the numbers you enter. Your field will differ.', 'ফলন, দাম, সার ও লাভের সংখ্যা জাতীয় গড় ও আপনার দেওয়া সংখ্যা থেকে আন্দাজ। আপনার মাঠে ভিন্ন হবে।') }}</li>
+      <li>{{ T('For poultry and animals the app keeps your records and reminders. It does not tell you which medicine or dose to give; ask a veterinarian or the livestock officer.', 'হাঁস-মুরগি ও পশুর জন্য অ্যাপ আপনার রেকর্ড ও রিমাইন্ডার রাখে। কোন ওষুধ বা কত মাত্রা দেবেন তা বলে না; পশুচিকিৎসক বা প্রাণিসম্পদ কর্মকর্তার কাছে জানুন।') }}</li>
+      <li>{{ T('You decide and you carry the result of your decisions on your farm.', 'সিদ্ধান্ত আপনার, খামারে সেই সিদ্ধান্তের ফলও আপনার।') }}</li>
+    </ul>
+
+    <h2>3. {{ T('Your data', 'আপনার ডেটা') }}</h2>
+    <p>{{ T('Your records belong to you. You give us permission only to store and process them to run the app for you, as described in the Privacy Policy. You are responsible for what you enter and for having the right to enter it.', 'আপনার রেকর্ড আপনারই। অ্যাপ চালানোর জন্য, গোপনীয়তা নীতিতে যেভাবে লেখা আছে সেভাবে, সেগুলো রাখা ও প্রক্রিয়া করার অনুমতি শুধু আপনি আমাদের দেন। যা লেখেন তার দায় এবং তা লেখার অধিকার আপনার।') }}</p>
+
+    <h2>4. {{ T('Fair use', 'ন্যায্য ব্যবহার') }}</h2>
+    <ul>
+      <li>{{ T('Do not attack, overload, scrape or try to break into the service or other people\'s accounts.', 'সেবা বা অন্যের অ্যাকাউন্টে আক্রমণ, অতিরিক্ত চাপ, স্ক্র্যাপিং বা ঢোকার চেষ্টা করবেন না।') }}</li>
+      <li>{{ T('Do not upload anything unlawful or that you have no right to share.', 'বেআইনি বা শেয়ার করার অধিকার নেই এমন কিছু আপলোড করবেন না।') }}</li>
+      <li>{{ T('Do not use the AI photo check to get around the daily limit with many accounts.', 'দৈনিক সীমা এড়াতে অনেক অ্যাকাউন্ট খুলে AI ছবি-পরীক্ষা ব্যবহার করবেন না।') }}</li>
+    </ul>
+
+    <h2>5. {{ T('Free and Pro plans', 'Free ও Pro প্ল্যান') }}</h2>
+    <ul>
+      <li>{{ T('The limits of each plan are shown on the Plans page.', 'প্রতিটি প্ল্যানের সীমা প্ল্যান পাতায় দেখানো আছে।') }}</li>
+      <li>{{ T('Pro is switched on by the team after you ask and, where there is a price, after your payment is checked. It runs for the agreed number of days and does not renew by itself.', 'আপনি চাওয়ার পর, দাম থাকলে পেমেন্ট যাচাইয়ের পর, টিম Pro চালু করে। এটা ঠিক করা দিন পর্যন্ত চলে, নিজে থেকে নবায়ন হয় না।') }}</li>
+      <li>{{ T('The price, how to pay, and any refund are agreed with you before Pro is switched on.', 'দাম, কীভাবে দেবেন, আর ফেরত দেওয়ার শর্ত Pro চালুর আগে আপনার সাথে ঠিক হয়।') }}</li>
+      <li>{{ T('When Pro ends nothing is deleted. The limits only stop NEW items beyond the Free amount.', 'Pro শেষ হলে কিছু মোছা হয় না। সীমা শুধু Free-র বেশি নতুন জিনিস আটকায়।') }}</li>
+    </ul>
+
+    <h2>6. {{ T('The service may change', 'সেবা বদলাতে পারে') }}</h2>
+    <p>{{ T('GreenField is run by one person on free and low-cost services. It may be slow, pause, or change, and we cannot promise it will always be available or error-free. It is provided as it is. As far as the law allows, we are not liable for losses from using it or from it being unavailable. Keep your own copy of important records (Profile → Download my data).', 'GreenField একজন মানুষ ফ্রি ও কম খরচের সেবায় চালান। এটা ধীর হতে পারে, থামতে পারে বা বদলাতে পারে, আর সবসময় চালু বা ভুলমুক্ত থাকার প্রতিশ্রুতি দেওয়া যায় না। যেমন আছে তেমনভাবেই দেওয়া হয়। আইন যতটা অনুমতি দেয়, এটি ব্যবহার বা না-পাওয়ার ক্ষতির দায় আমরা নিই না। গুরুত্বপূর্ণ রেকর্ডের নিজস্ব কপি রাখুন (প্রোফাইল → আমার ডেটা ডাউনলোড)।') }}</p>
+
+    <h2>7. {{ T('Suspension, changes and law', 'স্থগিত, পরিবর্তন ও আইন') }}</h2>
+    <p>{{ T('We may suspend an account that breaks these terms or puts others at risk. We may update these terms and will change the date above and mention it in "What\'s new". Using the app after a change means you accept it. These terms are governed by the laws of Bangladesh.', 'শর্ত ভাঙলে বা অন্যকে ঝুঁকিতে ফেললে আমরা অ্যাকাউন্ট স্থগিত করতে পারি। শর্ত হালনাগাদ করলে ওপরের তারিখ বদলাব এবং "What\'s new"-তে জানাব। বদলের পর অ্যাপ ব্যবহার করলে তা মেনে নেওয়া ধরা হবে। এই শর্ত বাংলাদেশের আইন দ্বারা পরিচালিত।') }}</p>
+
+    <h2>8. {{ T('Contact', 'যোগাযোগ') }}</h2>
+    <p>{% if contact %}<strong>{{ contact }}</strong>{% else %}{{ T('Contact details are on the Plans page after you sign in.', 'যোগাযোগের তথ্য সাইন ইনের পর প্ল্যান পাতায় আছে।') }}{% endif %}</p>
+{% endif %}
+  </main>
+</body>
+</html>

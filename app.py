@@ -290,6 +290,10 @@ def migrate_db(conn):
         ("users", "plan_until", "TEXT DEFAULT ''"),            # last day Pro runs (YYYY-MM-DD); empty = until switched off
         ("price_history", "user_id", "INTEGER"),
         ("price_history", "source", "TEXT DEFAULT 'live'"),
+        ("plan_requests", "pay_method", "TEXT DEFAULT ''"),   # how the person paid: bkash / nagad / rocket / bank / other
+        ("plan_requests", "pay_ref",    "TEXT DEFAULT ''"),   # transaction ID they typed; one ID can only ever be used once
+        ("plan_requests", "pay_amount", "REAL DEFAULT 0"),
+        ("plan_requests", "pay_from4",  "TEXT DEFAULT ''"),   # last 4 digits of the sending number
     ]
     have = set()
     if USE_POSTGRES:
@@ -446,6 +450,21 @@ def init_db():
             seen_n     INTEGER NOT NULL DEFAULT 0,
             UNIQUE (user_id, screen)
         );
+        CREATE TABLE IF NOT EXISTS saved_plans (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id     INTEGER NOT NULL,
+            name        TEXT    DEFAULT '',
+            crop        TEXT    DEFAULT '',
+            query       TEXT    DEFAULT '',
+            area        REAL    DEFAULT 0,
+            revenue     REAL    DEFAULT 0,
+            cost        REAL    DEFAULT 0,
+            profit_low  REAL    DEFAULT 0,
+            profit_typ  REAL    DEFAULT 0,
+            profit_high REAL    DEFAULT 0,
+            created_at  TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_saved_plans_user ON saved_plans (user_id, id);
         CREATE TABLE IF NOT EXISTS plan_requests (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id    INTEGER NOT NULL,
@@ -641,6 +660,15 @@ def init_db():
     migrate_db(conn)          # re-run: adds any column a pre-existing table is missing
     enable_rls(conn)            # Supabase: keep every table closed to its public Data API (the app connects directly)
     backfill_account_ids(conn)  # every account gets a unique Account ID
+    try:                        # one transaction ID can pay for Pro only once, even if two people send it at the same moment
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_plan_requests_payref ON plan_requests (pay_ref) WHERE pay_ref <> ''")
+        conn.commit()
+    except Exception:
+        _log.warning("payment reference index skipped", exc_info=True)
+        try:
+            conn.rollback()
+        except Exception:
+            _log.debug("ignored error", exc_info=True)
     # Google already verified these inboxes, and demo accounts have no real mailbox: they never need our e-mail link.
     conn.execute("UPDATE users SET email_verified=1 WHERE COALESCE(email_verified,0)=0 AND (COALESCE(google_id,'')<>'' OR role='demo')")
     conn.commit()
@@ -1022,7 +1050,8 @@ _COMMON_PASSWORDS = {
 def weak_password_reason(password, email="", name=""):
     """Return an English message if the password is too easy to guess, else None."""
     pw = (password or "").strip().lower()
-    if pw in _COMMON_PASSWORDS or len(set(pw)) <= 2:
+    base = pw.rstrip("0123456789!@#$._-")
+    if pw in _COMMON_PASSWORDS or len(set(pw)) <= 2 or (base in _COMMON_PASSWORDS and len(pw) - len(base) <= 4):
         return "That password is too common - choose something less guessable."
     local = (email or "").split("@")[0].strip().lower()
     if (local and len(local) >= 4 and pw == local) or (name and len(name) >= 4 and pw == name.strip().lower()):
@@ -1189,7 +1218,7 @@ def delete_user_data(conn, uid):
               "fertilizer_history", "push_log", "push_subs", "password_resets", "price_history", "offline_sync",
               "sensor_readings", "sensor_devices", "forecast_inputs", "login_events", "usage_daily",
               "poultry_logs", "poultry_health", "poultry_money", "poultry_weights", "poultry_batches",
-              "quota_daily", "plan_requests", "notifications", "new_seen"):
+              "quota_daily", "plan_requests", "notifications", "new_seen", "saved_plans"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
         conn.execute("DELETE FROM activity_log WHERE detail LIKE ?", ("%" + u["email"] + "%",))
@@ -3973,6 +4002,8 @@ def export_my_data():
         "plan_requests": rows("SELECT id, note, status, created_at FROM plan_requests WHERE user_id=?"),
         "notifications": rows("SELECT kind, detail, is_read, created_at FROM notifications WHERE user_id=?"),
         "new_tags_seen": rows("SELECT screen, seen_n FROM new_seen WHERE user_id=?"),
+        "saved_plans": rows("SELECT name, crop, query, area, revenue, cost, profit_low, profit_typ, profit_high, created_at FROM saved_plans WHERE user_id=?"),
+        "pro_requests": rows("SELECT note, status, pay_method, pay_amount, created_at FROM plan_requests WHERE user_id=?"),
     }
     conn.close()
     r = Response(json.dumps(data, ensure_ascii=False, indent=2, default=str), mimetype="application/json")
@@ -4197,6 +4228,8 @@ from routes.statement import bp as _statement_bp      # noqa: E402
 app.register_blueprint(_statement_bp)
 from routes.newpills import bp as _newpills_bp      # noqa: E402
 app.register_blueprint(_newpills_bp)
+from routes.legal import bp as _legal_bp
+app.register_blueprint(_legal_bp)
 # Poultry entries written with no network are replayed through the very same savers (same rules, same duplicate guard).
 OFFLINE_SAVERS.update({"poultry_log": _pl_log, "poultry_money": _pl_money, "poultry_health": _pl_health, "poultry_weight": _pl_weight})
 

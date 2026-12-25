@@ -59,8 +59,8 @@
       <button class="btn btn-primary" type="submit">Switch Pro on</button>
     </form>
     <div data-live="admin-lists">
-    {% if plan_data.requests %}<div style="overflow-x:auto"><table class="table" style="width:100%"><thead><tr><th>Name</th><th>E-mail</th><th>Note</th><th>Waiting</th><th></th></tr></thead><tbody>
-      {% for r in plan_data.requests %}<tr><td>{{ r.name }}</td><td>{{ r.email }}</td><td>{{ r.note }}</td><td>{{ r.created_at[:10] }} · {{ r.days }} day{{ '' if r.days == 1 else 's' }}</td>
+    {% if plan_data.requests %}<div style="overflow-x:auto"><table class="table" style="width:100%"><thead><tr><th>Name</th><th>E-mail</th><th>Note</th><th>Payment (check it in your bKash/Nagad/bank app first)</th><th>Waiting</th><th></th></tr></thead><tbody>
+      {% for r in plan_data.requests %}<tr><td>{{ r.name }}</td><td>{{ r.email }}</td><td>{{ r.note }}</td><td>{% if r.pay_ref %}<b>{{ r.pay_method|upper }}</b> · <code>{{ r.pay_ref }}</code>{% if r.pay_amount %} · ৳{{ '%g'|format(r.pay_amount) }}{% endif %}{% if r.pay_from4 %} · …{{ r.pay_from4 }}{% endif %}{% else %}—{% endif %}</td><td>{{ r.created_at[:10] }} · {{ r.days }} day{{ '' if r.days == 1 else 's' }}</td>
         <td style="white-space:nowrap">{% for d in plan_data.choices %}<form method="POST" action="{{ url_for('plans.admin_grant') }}" data-confirm="Switch Pro on for {{ r.name }} for {{ d }} days?" style="display:inline"><input type="hidden" name="email" value="{{ r.email }}"><input type="hidden" name="days" value="{{ d }}"><button class="btn btn-primary" style="padding:3px 9px;font-size:12px" type="submit">{{ d }}d</button></form> {% endfor %}
         <form method="POST" action="{{ url_for('plans.admin_dismiss', rid=r.id) }}" style="display:inline"><button class="btn" style="padding:3px 9px;font-size:12px;background:var(--bg-card);border:1px solid var(--border);color:var(--text)" type="submit">Dismiss</button></form></td></tr>{% endfor %}
     </tbody></table></div>{% endif %}

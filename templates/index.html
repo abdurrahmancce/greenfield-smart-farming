@@ -215,7 +215,9 @@
   Flask · PostgreSQL · Chart.js · OpenWeather &nbsp;|&nbsp;
   <a href="{{ url_for('dashboard') }}">Dashboard</a> ·
   <a href="{{ url_for('farms') }}">Farms</a> ·
-  <a href="{{ url_for('notes') }}">Notes</a>
+  <a href="{{ url_for('notes') }}">Notes</a> ·
+  <a href="{{ url_for('legal.privacy') }}">Privacy</a> ·
+  <a href="{{ url_for('legal.terms') }}">Terms</a>
   {% if not current_user %}
   &nbsp;|&nbsp;
   <a href="{{ url_for('register') }}">Register</a> ·
