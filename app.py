@@ -1556,7 +1556,8 @@ def avatar(uid):
         abort(404)
     head, b64 = data.split(",", 1)
     mime = head[5:].split(";")[0] or "image/jpeg"
-    body, mime = _small_avatar(base64.b64decode(b64), mime)
+    full = request.args.get("s") == "full"          # the full-screen preview asks for the big picture
+    body, mime = _small_avatar(base64.b64decode(b64), mime, 1600 if full else 320, 400_000 if full else 120_000)
     resp = Response(body, mimetype=mime)
     resp.headers["Cache-Control"] = "private, max-age=2592000, immutable"
     resp.add_etag()
@@ -1566,12 +1567,13 @@ def avatar(uid):
 _AVATAR_SMALL = {}
 
 
-def _small_avatar(raw, mime):
+def _small_avatar(raw, mime, limit=320, keep_under=120_000):
     """The photo is shown at 40-120 px, but people upload phone pictures of 1-2 MB, and that was downloaded on
-    page loads. Pictures over 120 KB are shrunk to at most 320 px (kept in memory, so this runs once per picture)."""
-    if len(raw) <= 120_000 or mime not in ("image/jpeg", "image/png", "image/webp"):
+    page loads. Pictures over `keep_under` bytes are shrunk to at most `limit` px (kept in memory, so this runs once
+    per picture). The full-screen preview asks for 1600 px."""
+    if len(raw) <= keep_under or mime not in ("image/jpeg", "image/png", "image/webp"):
         return raw, mime
-    key = (len(raw), hashlib.sha256(raw).hexdigest()[:20])
+    key = (len(raw), hashlib.sha256(raw).hexdigest()[:20], limit)
     hit = _AVATAR_SMALL.get(key)
     if hit:
         return hit
@@ -1579,12 +1581,12 @@ def _small_avatar(raw, mime):
         import io
         from PIL import Image, ImageOps
         im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw)))
-        im.thumbnail((320, 320))
+        im.thumbnail((limit, limit))
         out = io.BytesIO()
-        if "A" in im.getbands():
+        if "A" in im.getbands() and im.getchannel("A").getextrema()[0] < 255:       # really see-through: keep PNG
             im.save(out, "PNG", optimize=True); out_mime = "image/png"
-        else:
-            im.convert("RGB").save(out, "JPEG", quality=85, optimize=True); out_mime = "image/jpeg"
+        else:                                                                         # a photo: JPEG is far smaller
+            im.convert("RGB").save(out, "JPEG", quality=85 if limit <= 400 else 88, optimize=True); out_mime = "image/jpeg"
         result = (out.getvalue(), out_mime) if len(out.getvalue()) < len(raw) else (raw, mime)
     except Exception:                          # damaged or odd file: serve it as it was stored
         result = (raw, mime)

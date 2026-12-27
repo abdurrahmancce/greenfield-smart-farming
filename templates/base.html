@@ -49,22 +49,21 @@
   /* ── Photo preview modal ── */
   #photoModal {
     display: none; position: fixed; inset: 0; z-index: 9999;
-    background: rgba(0,0,0,.78); backdrop-filter: blur(8px);
+    background: rgba(0,0,0,.94); backdrop-filter: blur(8px);
     align-items: center; justify-content: center;
     animation: fadeIn .2s ease;
   }
   #photoModal.show { display: flex; }
   #photoModal img {
-    max-width: min(420px, 90vw); max-height: 90vh;
-    border-radius: 20px; border: 3px solid rgba(255,255,255,.18);
-    box-shadow: 0 30px 80px rgba(0,0,0,.6);
+    width: 100vw; height: 100vh; height: 100dvh; object-fit: contain;
     animation: popIn .22s cubic-bezier(.34,1.56,.64,1);
   }
   #photoModal .pm-close {
-    position: absolute; top: 20px; right: 24px;
-    color: #fff; font-size: 32px; cursor: pointer; opacity: .7;
+    position: absolute; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 1;
+    width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+    color: #fff; font-size: 30px; cursor: pointer; opacity: .85;
     transition: opacity .15s, transform .15s; line-height: 1;
-    background: none; border: none;
+    background: rgba(255,255,255,.16); border: none;
   }
   #photoModal .pm-close:hover { opacity: 1; transform: rotate(90deg) scale(1.1); }
   @keyframes popIn {
@@ -320,8 +319,6 @@
     .btn { padding: 8px 14px; font-size: 12.5px; }
     .btn-sm { padding: 5px 11px; font-size: 11.5px; }
 
-    /* Photo modal */
-    #photoModal img { max-width: 92vw; }
   }
 
   @media (max-width: 400px) {
@@ -341,7 +338,7 @@
 <!-- Photo preview modal -->
 <div id="photoModal">
   <button class="pm-close" data-click="closePhotoModal" aria-label="Close">&times;</button>
-  <img id="photoModalImg" src="" alt="Profile photo"/>
+  <img id="photoModalImg" src="" alt="Profile photo" decoding="async"/>
 </div>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -639,9 +636,13 @@ function openPhotoModal(src) {
   const modal = document.getElementById('photoModal');
   const img   = document.getElementById('photoModalImg');
   if (!modal || !img || !src) return;
-  img.src = src;
+  img.src = src;                                   // the small picture shows at once, the sharp one replaces it
   modal.classList.add('show');
   document.body.style.overflow = 'hidden';
+  const full = src + (src.indexOf('?') < 0 ? '?' : '&') + 's=full';
+  const big = new Image();
+  big.onload = function () { if (modal.classList.contains('show')) img.src = full; };
+  big.src = full;
 }
 function closePhotoModal() {
   const modal = document.getElementById('photoModal');

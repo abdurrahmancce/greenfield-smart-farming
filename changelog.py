@@ -262,6 +262,10 @@ _ENTRIES = [
        "Large profile photos (over 1 MB) were downloaded again on page loads. They are now shown at a small size and the "
        "browser keeps them, so pages open faster, especially on mobile data.",
        screens=("profile",)),
+    _r("2026-12-27", "ui", "Tap your photo to see it full screen",
+       "Tapping your profile photo now opens it full screen on phones, tablets and computers, sharp, with a close button. "
+       "Dates in the poultry and cattle lists no longer break across two lines.",
+       screens=("profile",)),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

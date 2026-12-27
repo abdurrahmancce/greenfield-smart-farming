@@ -52,7 +52,7 @@
       {% for c in cards %}{% set g = c.g %}{% set s = c.s %}
       <a class="pl-card" href="{{ url_for('livestock.group_page', gid=g.id) }}">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
-          <div><h3>{{ g.name }}</h3><div class="pl-sub">{{ label(kind_label, g.kind, is_bn) }} · {{ T('started', 'শুরু') }} {{ g.start_date }}</div></div>
+          <div><h3>{{ g.name }}</h3><div class="pl-sub">{{ label(kind_label, g.kind, is_bn) }} · {{ T('started', 'শুরু') }} <span style="white-space:nowrap">{{ g.start_date }}</span></div></div>
           <span class="pl-pill {{ 'open' if g.status=='open' else '' }}">{{ T('Running', 'চলছে') if g.status=='open' else T('Closed', 'বন্ধ') }}</span>
         </div>
         <div class="pl-stats">

@@ -44,3 +44,21 @@ def test_damaged_big_photo_is_served_as_stored(client):
     _store("av4@x.co", junk)
     r = c.get(f"/avatar/{_uid('av4@x.co')}")
     assert r.status_code == 200 and r.data == junk
+
+
+def test_full_size_is_sharper_and_opaque_png_becomes_jpeg(client):
+    from PIL import Image
+    c = _user("av5@x.co")
+    im = Image.frombytes("RGBA", (1200, 1200), os.urandom(1200 * 1200 * 4)); im.putalpha(255)       # a photo saved as PNG with an unused alpha channel
+    out = io.BytesIO(); im.save(out, "PNG"); _store("av5@x.co", out.getvalue())
+    uid = _uid("av5@x.co")
+    small = c.get(f"/avatar/{uid}"); big = c.get(f"/avatar/{uid}?s=full")
+    assert small.mimetype == "image/jpeg" and big.mimetype == "image/jpeg"
+    assert Image.open(io.BytesIO(small.data)).size[0] == 320 and Image.open(io.BytesIO(big.data)).size[0] == 1200
+    assert len(small.data) < len(big.data)
+
+
+def test_preview_is_full_screen_and_asks_for_the_sharp_picture():
+    base = open("templates/base.html", encoding="utf-8").read()
+    assert "width: 100vw; height: 100vh" in base and "object-fit: contain" in base and "s=full" in base
+    assert "max-width: min(420px" not in base
