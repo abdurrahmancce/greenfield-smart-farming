@@ -1556,9 +1556,42 @@ def avatar(uid):
         abort(404)
     head, b64 = data.split(",", 1)
     mime = head[5:].split(";")[0] or "image/jpeg"
-    resp = Response(base64.b64decode(b64), mimetype=mime)
+    body, mime = _small_avatar(base64.b64decode(b64), mime)
+    resp = Response(body, mimetype=mime)
     resp.headers["Cache-Control"] = "private, max-age=2592000, immutable"
-    return resp
+    resp.add_etag()
+    return resp.make_conditional(request)       # a repeat visit gets a tiny 304 instead of the picture again
+
+
+_AVATAR_SMALL = {}
+
+
+def _small_avatar(raw, mime):
+    """The photo is shown at 40-120 px, but people upload phone pictures of 1-2 MB, and that was downloaded on
+    page loads. Pictures over 120 KB are shrunk to at most 320 px (kept in memory, so this runs once per picture)."""
+    if len(raw) <= 120_000 or mime not in ("image/jpeg", "image/png", "image/webp"):
+        return raw, mime
+    key = (len(raw), hashlib.sha256(raw).hexdigest()[:20])
+    hit = _AVATAR_SMALL.get(key)
+    if hit:
+        return hit
+    try:
+        import io
+        from PIL import Image, ImageOps
+        im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw)))
+        im.thumbnail((320, 320))
+        out = io.BytesIO()
+        if "A" in im.getbands():
+            im.save(out, "PNG", optimize=True); out_mime = "image/png"
+        else:
+            im.convert("RGB").save(out, "JPEG", quality=85, optimize=True); out_mime = "image/jpeg"
+        result = (out.getvalue(), out_mime) if len(out.getvalue()) < len(raw) else (raw, mime)
+    except Exception:                          # damaged or odd file: serve it as it was stored
+        result = (raw, mime)
+    if len(_AVATAR_SMALL) >= 32:
+        _AVATAR_SMALL.clear()
+    _AVATAR_SMALL[key] = result
+    return result
 
 # ══════════════════════════════════════════════════════════════════
 #  DOMAIN HELPERS

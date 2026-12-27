@@ -258,6 +258,10 @@ _ENTRIES = [
        "animals to the totals, months and types, with a table for each group. Animals you still keep are not counted as "
        "income, so a running group can show a loss until you sell.",
        screens=("statement",)),
+    _r("2026-12-27", "fix", "Profile photo no longer slows every page",
+       "Large profile photos (over 1 MB) were downloaded again on page loads. They are now shown at a small size and the "
+       "browser keeps them, so pages open faster, especially on mobile data.",
+       screens=("profile",)),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.
