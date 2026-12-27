@@ -3,8 +3,9 @@
 Nothing here takes money. A person asks for Pro on the Plans page; the owner switches it on from the admin page
 (for a pilot partner, a paid customer, or anyone else) for a number of days. The limits are product choices, not
 facts about farming, so they can be changed with environment variables without touching the code:
-    FREE_SCANS_PER_DAY, PRO_SCANS_PER_DAY, FREE_POULTRY_BATCHES, PRO_POULTRY_BATCHES, FREE_SAVED_PLANS, PRO_SAVED_PLANS
-Nobody loses data when a plan ends: limits only stop NEW items (a new AI photo check, a new open poultry batch, a new saved plan).
+    FREE_SCANS_PER_DAY, PRO_SCANS_PER_DAY, FREE_POULTRY_BATCHES, PRO_POULTRY_BATCHES, FREE_SAVED_PLANS, PRO_SAVED_PLANS,
+    FREE_LIVESTOCK_GROUPS, PRO_LIVESTOCK_GROUPS
+Nobody loses data when a plan ends: limits only stop NEW items (a new AI photo check, a new open poultry batch, a new open cattle & goat group, a new saved plan).
 """
 import os
 
@@ -17,9 +18,11 @@ def _env_int(name, default, lo=0, hi=100000):
 
 
 FREE = {"scans_per_day": _env_int("FREE_SCANS_PER_DAY", 5), "poultry_batches": _env_int("FREE_POULTRY_BATCHES", 3),
-        "saved_plans": _env_int("FREE_SAVED_PLANS", 3)}
+        "saved_plans": _env_int("FREE_SAVED_PLANS", 3),
+        "livestock_groups": _env_int("FREE_LIVESTOCK_GROUPS", 3)}
 PRO = {"scans_per_day": _env_int("PRO_SCANS_PER_DAY", 50), "poultry_batches": _env_int("PRO_POULTRY_BATCHES", 100),
-       "saved_plans": _env_int("PRO_SAVED_PLANS", 50)}
+       "saved_plans": _env_int("PRO_SAVED_PLANS", 50),
+       "livestock_groups": _env_int("PRO_LIVESTOCK_GROUPS", 100)}
 
 GRANT_CHOICES = (30, 90, 365)            # days the admin can switch Pro on for from the buttons
 MAX_GRANT_DAYS = 1100

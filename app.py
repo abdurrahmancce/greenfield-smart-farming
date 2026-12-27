@@ -531,6 +531,66 @@ def init_db():
             note       TEXT    DEFAULT '',
             created_at TEXT    DEFAULT (datetime('now'))
         );
+        CREATE TABLE IF NOT EXISTS livestock_groups (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id       INTEGER NOT NULL,
+            name          TEXT    NOT NULL,
+            kind          TEXT    NOT NULL DEFAULT 'dairy_cow',
+            start_date    TEXT    NOT NULL,
+            initial_count INTEGER NOT NULL DEFAULT 0,
+            unit_cost     REAL    NOT NULL DEFAULT 0,
+            status        TEXT    NOT NULL DEFAULT 'open',
+            closed_date   TEXT    DEFAULT '',
+            notes         TEXT    DEFAULT '',
+            created_at    TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS livestock_logs (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            group_id   INTEGER NOT NULL,
+            log_date   TEXT    NOT NULL,
+            deaths     INTEGER NOT NULL DEFAULT 0,
+            births     INTEGER NOT NULL DEFAULT 0,
+            feed_kg    REAL    NOT NULL DEFAULT 0,
+            milk_l     REAL    NOT NULL DEFAULT 0,
+            note       TEXT    DEFAULT '',
+            created_at TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS livestock_health (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            group_id   INTEGER NOT NULL,
+            rec_date   TEXT    NOT NULL,
+            kind       TEXT    NOT NULL DEFAULT 'vaccine',
+            name       TEXT    NOT NULL DEFAULT '',
+            cost       REAL    NOT NULL DEFAULT 0,
+            next_due   TEXT    DEFAULT '',
+            done       INTEGER NOT NULL DEFAULT 0,
+            note       TEXT    DEFAULT '',
+            created_at TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS livestock_weights (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            group_id   INTEGER NOT NULL,
+            rec_date   TEXT    NOT NULL,
+            sample_n   INTEGER NOT NULL DEFAULT 0,
+            avg_kg     REAL    NOT NULL DEFAULT 0,
+            created_at TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS livestock_money (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            group_id   INTEGER NOT NULL,
+            rec_date   TEXT    NOT NULL,
+            type       TEXT    NOT NULL DEFAULT 'expense',
+            category   TEXT    NOT NULL DEFAULT 'other',
+            qty        REAL    NOT NULL DEFAULT 0,
+            weight_kg  REAL    NOT NULL DEFAULT 0,
+            amount     REAL    NOT NULL DEFAULT 0,
+            note       TEXT    DEFAULT '',
+            created_at TEXT    DEFAULT (datetime('now'))
+        );
         CREATE TABLE IF NOT EXISTS activity_log (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             action     TEXT    NOT NULL,
@@ -1211,6 +1271,43 @@ def owned_farm_id(conn, uid, raw):
     row = conn.execute("SELECT id FROM farms WHERE id=? AND user_id=?", (fid, uid)).fetchone()
     return fid if row else None
 
+def livestock_tasks(uid, lang="en"):
+    """Dashboard nudges from the cattle and goat page: vaccines/treatments the farmer planned, and a missing record for today.
+    Never fails the dashboard."""
+    try:
+        import livestock_calc as lc
+        bn = lang == "bn"
+        today = realdata.bd_today()
+        conn = get_db()
+        try:
+            hs = conn.execute("SELECT h.*, g.name AS group_name FROM livestock_health h JOIN livestock_groups g ON g.id=h.group_id "
+                              "WHERE h.user_id=? AND g.status='open'", (uid,)).fetchall()
+            groups = conn.execute("SELECT id, name, start_date FROM livestock_groups WHERE user_id=? AND status='open'", (uid,)).fetchall()
+            logged = {r["group_id"] for r in conn.execute(
+                "SELECT DISTINCT group_id FROM livestock_logs WHERE user_id=? AND log_date=?", (uid, today.isoformat())).fetchall()}
+        finally:
+            conn.close()
+        out = []
+        for h, st, d in lc.reminders(hs, today):
+            when = ((f"{-d} দিন দেরি" if bn else f"overdue by {-d} day(s)") if st == "overdue"
+                    else ("আজ" if bn else "due today") if st == "today" else (f"{d} দিন পরে" if bn else f"due in {d} day(s)"))
+            out.append({"id": f"l{h['group_id']}:due{h['id']}", "kind": "livestock_due", "icon": "💉", "priority": 0 if d <= 0 else 1,
+                        "title": ("গরু/ছাগল: " if bn else "Cattle & goats: ") + f"{h['name']}",
+                        "detail": (f"{when}। তারিখটা আপনারই লেখা। পশুচিকিৎসকের পরামর্শ ও লেবেল মেনে চলুন।" if bn
+                                   else f"{when}. This is the date you entered. Follow your vet's advice and the label."),
+                        "farm_id": 0, "farm": h["group_name"], "link": f"/livestock/{h['group_id']}?tab=health"})
+        for g in groups:
+            if g["id"] not in logged and (lc._d(g["start_date"]) or today) <= today:
+                out.append({"id": f"l{g['id']}:log", "kind": "livestock_log", "icon": "🐄", "priority": 2,
+                            "title": "আজকের গরু-ছাগলের হিসাব লিখুন" if bn else "Write today's cattle & goat record",
+                            "detail": "খাবার, দুধ ও মৃত্যু আজ এখনো লেখা হয়নি।" if bn else "Feed, milk and deaths are not recorded for today yet.",
+                            "farm_id": 0, "farm": g["name"], "link": f"/livestock/{g['id']}?tab=daily"})
+        return out
+    except Exception:
+        _log.warning("livestock tasks skipped", exc_info=True)
+        return []
+
+
 def delete_user_data(conn, uid):
     """Remove EVERYTHING that belongs to a user (used by 'delete account')."""
     u = conn.execute("SELECT email FROM users WHERE id=?", (uid,)).fetchone()
@@ -1218,6 +1315,7 @@ def delete_user_data(conn, uid):
               "fertilizer_history", "push_log", "push_subs", "password_resets", "price_history", "offline_sync",
               "sensor_readings", "sensor_devices", "forecast_inputs", "login_events", "usage_daily",
               "poultry_logs", "poultry_health", "poultry_money", "poultry_weights", "poultry_batches",
+              "livestock_logs", "livestock_health", "livestock_money", "livestock_weights", "livestock_groups",
               "quota_daily", "plan_requests", "notifications", "new_seen", "saved_plans"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
@@ -3436,7 +3534,7 @@ USAGE_PAGES = {
     "/irrigation": "Irrigation log", "/expenses": "Expense tracker", "/sensors": "Soil sensors", "/market": "Market prices",
     "/calendar": "Crop calendar", "/forecast": "Forecast", "/planner": "Plan before planting", "/weather": "Weather",
     "/analytics": "Analytics", "/fertilizer": "Fertilizer calculator", "/disease": "Disease detector",
-    "/report": "Farm report", "/statement": "Financial statement", "/updates": "What's new", "/poultry": "Poultry",
+    "/report": "Farm report", "/statement": "Financial statement", "/updates": "What's new", "/poultry": "Poultry", "/livestock": "Cattle & goats",
 }
 _USAGE_SEEN = set()          # (user, day, page) already stored by this worker, so a page view costs no database write
 
@@ -3960,6 +4058,7 @@ def tasks_for_user(uid, lang="en"):
         g, li, sc = info[f["id"]]
         tasks += farm_tasks.build_tasks(f, g, li, sc, wx.get((f["location"] or "").strip()), lang=lang, soil=soil.get(f["id"]))
     tasks += poultry_tasks(uid, lang)
+    tasks += livestock_tasks(uid, lang)
     return farm_tasks.sort_tasks(tasks), bool(wx and any(wx.values())), len(active)
 
 @app.route("/api/today-tasks")
@@ -3999,6 +4098,11 @@ def export_my_data():
         "poultry_costs_and_sales": rows("SELECT * FROM poultry_money WHERE user_id=?"),
         "poultry_health": rows("SELECT * FROM poultry_health WHERE user_id=?"),
         "poultry_weights": rows("SELECT * FROM poultry_weights WHERE user_id=?"),
+        "livestock_groups": rows("SELECT * FROM livestock_groups WHERE user_id=?"),
+        "livestock_daily_logs": rows("SELECT * FROM livestock_logs WHERE user_id=?"),
+        "livestock_costs_and_sales": rows("SELECT * FROM livestock_money WHERE user_id=?"),
+        "livestock_health": rows("SELECT * FROM livestock_health WHERE user_id=?"),
+        "livestock_weights": rows("SELECT * FROM livestock_weights WHERE user_id=?"),
         "plan_requests": rows("SELECT id, note, status, created_at FROM plan_requests WHERE user_id=?"),
         "notifications": rows("SELECT kind, detail, is_read, created_at FROM notifications WHERE user_id=?"),
         "new_tags_seen": rows("SELECT screen, seen_n FROM new_seen WHERE user_id=?"),
@@ -4222,6 +4326,9 @@ app.register_blueprint(_irrigation_bp)
 from routes.poultry import bp as _poultry_bp      # noqa: E402
 from routes.poultry import save_log as _pl_log, save_money as _pl_money, save_health as _pl_health, save_weight as _pl_weight  # noqa: E402
 app.register_blueprint(_poultry_bp)
+from routes.livestock import bp as _livestock_bp      # noqa: E402
+from routes.livestock import save_log as _lv_log, save_money as _lv_money, save_health as _lv_health, save_weight as _lv_weight  # noqa: E402
+app.register_blueprint(_livestock_bp)
 from routes.plans import bp as _plans_bp      # noqa: E402
 app.register_blueprint(_plans_bp)
 from routes.statement import bp as _statement_bp      # noqa: E402
@@ -4232,6 +4339,7 @@ from routes.legal import bp as _legal_bp
 app.register_blueprint(_legal_bp)
 # Poultry entries written with no network are replayed through the very same savers (same rules, same duplicate guard).
 OFFLINE_SAVERS.update({"poultry_log": _pl_log, "poultry_money": _pl_money, "poultry_health": _pl_health, "poultry_weight": _pl_weight})
+OFFLINE_SAVERS.update({"livestock_log": _lv_log, "livestock_money": _lv_money, "livestock_health": _lv_health, "livestock_weight": _lv_weight})
 
 
 # ── Entry ─────────────────────────────────────────────────────────

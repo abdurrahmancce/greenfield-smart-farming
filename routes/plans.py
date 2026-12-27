@@ -47,6 +47,7 @@ def plans_page():
     info = plan_info(conn, uid, is_admin(current_user()))
     req = conn.execute("SELECT id, note, status, created_at, pay_method, pay_ref, pay_amount FROM plan_requests WHERE user_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
     open_batches = conn.execute("SELECT COUNT(*) FROM poultry_batches WHERE user_id=? AND status='open'", (uid,)).fetchone()[0]
+    open_groups = conn.execute("SELECT COUNT(*) FROM livestock_groups WHERE user_id=? AND status='open'", (uid,)).fetchone()[0]
     saved_n = conn.execute("SELECT COUNT(*) FROM saved_plans WHERE user_id=?", (uid,)).fetchone()[0]
     notices = conn.execute("SELECT id, kind, detail, created_at FROM notifications WHERE user_id=? AND is_read=0 ORDER BY id DESC LIMIT 5", (uid,)).fetchall()
     if notices:                                       # seen now: the dot on the Plans link goes away
@@ -57,6 +58,7 @@ def plans_page():
     benefits = [
         {"key": "scans", "used": info["scans_used"], "limit": lim["scans_per_day"], "href": url_for("disease_page"), "pro_only": False},
         {"key": "batches", "used": open_batches, "limit": lim["poultry_batches"], "href": url_for("poultry.poultry_page"), "pro_only": False},
+        {"key": "groups", "used": open_groups, "limit": lim["livestock_groups"], "href": url_for("livestock.livestock_page"), "pro_only": False},
         {"key": "saved", "used": saved_n, "limit": lim["saved_plans"], "href": url_for("forecast.planner_page"), "pro_only": False},
         {"key": "compare", "used": None, "limit": None, "href": url_for("forecast.planner_page"), "pro_only": True},
         {"key": "statement", "used": None, "limit": None, "href": url_for("statement.statement_page"), "pro_only": True},

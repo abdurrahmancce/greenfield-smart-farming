@@ -163,7 +163,7 @@ def test_fetch_header_returns_json_and_form_still_redirects(client):
 
 def test_client_scripts_know_poultry():
     js = open("static/js/offline-sync.js", encoding="utf-8").read()
-    assert "poultry_" in js and "f.bid" in js and "poultry\\/\\d+$" in js
+    assert "(poultry|livestock)" in js and "f.bid" in js and "(poultry|livestock)\\/\\d+$" in js
     sw = open("static/sw.js", encoding="utf-8").read()
     assert "POULTRY_OK" in sw and int(re.search(r"const VERSION = 'v(\d+)'", sw).group(1)) >= 13
     warm = open("static/js/offline-warm.js", encoding="utf-8").read()

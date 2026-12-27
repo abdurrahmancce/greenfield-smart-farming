@@ -248,6 +248,11 @@ _ENTRIES = [
        "bKash/Nagad/bank payment (a transaction ID can be used only once) and see everything your plan gives you. "
        "Plan Before Planting can now save your calculations; Pro compares them side by side.",
        screens=("plans", "planner")),
+    _r("2026-12-26", "feature", "Cattle and goats: milk, births, vaccines, costs and profit",
+       "A new Cattle & Goats page, built like Poultry. Add a group (milking cows, fattening cattle, goats), then write "
+       "milk, feed, births and deaths each day, costs and sales, vaccine dates you choose and weights. You get profit or "
+       "loss, a printable report and CSV, and entries can be saved with no signal. Free allows 3 open groups; Pro more.",
+       screens=("livestock",)),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

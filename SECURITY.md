@@ -56,3 +56,9 @@ Please open a private security advisory on GitHub (Security tab) instead of a pu
 - **Passwords:** a common password with up to four digits/symbols added (for example `password1234`) is refused.
 - **Privacy and Terms** pages are public and describe only what the code does.
 
+
+## Cattle and goat records (v66)
+- Five tables (`livestock_groups`, `_logs`, `_money`, `_health`, `_weights`); every query filters by the signed-in user and a group of someone else is a 404.
+- One saver per kind of record is shared by the form, the offline queue and the edit page, so the rules (no more deaths or sales than animals alive, no future dates, no milk for beef cattle or goats) are written once. An offline entry carries a random id so a retry cannot be saved twice.
+- No vaccine schedule, medicine or dose is ever suggested; reminder dates are the ones the farmer typed.
+- Included in "My data" download and removed with the account.

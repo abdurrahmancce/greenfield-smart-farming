@@ -8,7 +8,7 @@
   if (!uid || !('serviceWorker' in navigator)) return;
   var KEY = 'gf_warm_' + uid, EVERY = 3 * 3600 * 1000;
   var PAGES = ['/dashboard', '/farms', '/notes', '/growth', '/irrigation', '/expenses', '/market', '/calendar',
-               '/forecast', '/planner', '/weather', '/analytics', '/disease', '/fertilizer', '/poultry', '/updates'];
+               '/forecast', '/planner', '/weather', '/analytics', '/disease', '/fertilizer', '/poultry', '/livestock', '/updates'];
   function due() { try { return Date.now() - Number(localStorage.getItem(KEY) || 0) > EVERY; } catch (e) { return true; } }
   function run() {
     if (navigator.onLine === false || !due()) return;
@@ -23,14 +23,14 @@
   // Poultry batches: opening the list or a batch while online saves every tab of the open batches (at most every 10 minutes),
   // so the daily record can be written in the shed with no signal (entries wait on the phone and sync later).
   var PKEY = 'gf_warm_pl_' + uid, TABS = ['overview', 'daily', 'money', 'health', 'weights'];
-  function poultryUrls() {
-    var el = document.getElementById('gf-poultry-ids'); if (!el) return [];
+  function groupUrls(elId, base) {
+    var el = document.getElementById(elId); if (!el) return [];
     var ids = (el.getAttribute('data-ids') || '').split(',').filter(function (x) { return /^\d{1,9}$/.test(x); }).slice(0, 8), out = [];
-    ids.forEach(function (id) { out.push('/poultry/' + id); TABS.forEach(function (t) { out.push('/poultry/' + id + '?tab=' + t); }); });
+    ids.forEach(function (id) { out.push(base + id); TABS.forEach(function (t) { out.push(base + id + '?tab=' + t); }); });
     return out;
   }
   function runPoultry() {
-    var urls = poultryUrls();
+    var urls = groupUrls('gf-poultry-ids', '/poultry/').concat(groupUrls('gf-livestock-ids', '/livestock/'));
     if (!urls.length || navigator.onLine === false) return;
     try { if (Date.now() - Number(localStorage.getItem(PKEY) || 0) < 600000) return; } catch (e) {}
     if (navigator.connection && navigator.connection.saveData) return;

@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% macro taka(v) %}৳{{ '{:,.0f}'.format(v) }}{% endmacro %}
+{% block title %}{{ 'গরু-ছাগল' if is_bn else 'Cattle & goats' }}{% endblock %}
+{% block page_title %}🐄 {{ 'গরু-ছাগল' if is_bn else 'Cattle & goats' }}{% endblock %}
+{% block page_sub %}{{ 'দল, দৈনিক হিসাব, দুধ, টিকা, খরচ ও লাভ এক জায়গায়' if is_bn else 'Groups, daily records, milk, vaccines, costs and profit in one place' }}{% endblock %}
+
+{% block head %}
+<style>
+.pl-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:start}
+@media(max-width:900px){.pl-grid{grid-template-columns:1fr}}
+.pl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.pl-card{display:block;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:16px;color:var(--text);text-decoration:none;transition:border-color .15s,transform .15s}
+.pl-card:hover{border-color:var(--p-light);transform:translateY(-1px)}
+.pl-card h3{margin:0 0 2px;font-size:16px}
+.pl-sub{font-size:12px;color:var(--muted)}
+.pl-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.pl-stat b{display:block;font-size:17px}
+.pl-stat span{font-size:11px;color:var(--muted)}
+.pl-pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;border:1px solid var(--border);color:var(--muted)}
+.pl-pill.open{color:var(--p-light);border-color:var(--p-light)}
+.pl-gain{color:#43A047}.pl-loss{color:#E53935}
+.pl-due{border-left:4px solid #FB8C00;background:rgba(251,140,0,.12);border-radius:8px;padding:10px 14px;margin-bottom:8px;font-size:13.5px}
+.pl-due.overdue{border-left-color:#E53935;background:rgba(229,57,53,.12)}
+.pl-empty{text-align:center;padding:40px 20px;color:var(--muted)}
+.pl-note{font-size:12px;color:var(--muted);margin-top:10px}
+</style>
+{% endblock %}
+
+{% block content %}
+<div id="gf-livestock-ids" data-ids="{% for c in cards if c.g.status == 'open' %}{{ c.g.id }}{{ ',' if not loop.last }}{% endfor %}" hidden></div>
+{% if due %}
+<div style="margin-bottom:14px">
+  {% for h, st, d in due %}
+  <a class="pl-due {{ 'overdue' if st=='overdue' else '' }}" style="display:block;color:var(--text);text-decoration:none" href="{{ url_for('livestock.group_page', gid=h.group_id, tab='health') }}">
+    <strong>{{ h.group_name }}</strong> — {{ label(health_label, h.kind, is_bn) }}: {{ h.name }}
+    ·
+    {% if st=='overdue' %}{{ T('overdue by %d day(s)' % (-d), '%d দিন দেরি হয়েছে' % (-d)) }}
+    {% elif st=='today' %}{{ T('due today', 'আজ দেওয়ার কথা') }}
+    {% else %}{{ T('due in %d day(s)' % d, '%d দিন পরে' % d) }}{% endif %}
+    <span style="color:var(--muted)">({{ h.next_due }})</span>
+  </a>
+  {% endfor %}
+  <div class="pl-note" style="margin-top:2px">{{ T('These dates are the ones you entered. Ask your vet or the upazila livestock office what suits your animals.', 'এই তারিখগুলো আপনারই লেখা। আপনার পশুর জন্য কী ঠিক, তা পশুচিকিৎসক বা উপজেলা প্রাণিসম্পদ অফিসকে জিজ্ঞেস করুন।') }}</div>
+</div>
+{% endif %}
+
+<div class="pl-grid">
+  <div>
+    {% if cards %}
+    <div class="pl-cards">
+      {% for c in cards %}{% set g = c.g %}{% set s = c.s %}
+      <a class="pl-card" href="{{ url_for('livestock.group_page', gid=g.id) }}">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+          <div><h3>{{ g.name }}</h3><div class="pl-sub">{{ label(kind_label, g.kind, is_bn) }} · {{ T('started', 'শুরু') }} {{ g.start_date }}</div></div>
+          <span class="pl-pill {{ 'open' if g.status=='open' else '' }}">{{ T('Running', 'চলছে') if g.status=='open' else T('Closed', 'বন্ধ') }}</span>
+        </div>
+        <div class="pl-stats">
+          <div class="pl-stat"><b>{{ s.alive if s.alive >= 0 else '?' }}</b><span>{{ T('animals now', 'এখন পশু') }}</span></div>
+          {% if s.milk_kind %}
+          <div class="pl-stat"><b>{{ ('%g L' % s.milk_per_day) if s.milk_per_day is not none else '—' }}</b><span>{{ T('milk per day (average)', 'দৈনিক দুধ (গড়)') }}</span></div>
+          {% else %}
+          <div class="pl-stat"><b>{{ ('%g kg' % s.latest_weight_kg) if s.latest_weight_kg else '—' }}</b><span>{{ T('latest average weight', 'সর্বশেষ গড় ওজন') }}</span></div>
+          {% endif %}
+          <div class="pl-stat"><b>{{ s.age_days }}</b><span>{{ T('days since start', 'শুরু থেকে দিন') }}</span></div>
+          <div class="pl-stat"><b class="{{ 'pl-gain' if s.profit >= 0 else 'pl-loss' }}">{{ '+' if s.profit > 0 else '' }}{{ taka(s.profit) }}</b><span>{{ T('profit / loss', 'লাভ / ক্ষতি') }}{{ '' if g.status=='closed' else T(' so far', ' (এখন পর্যন্ত)') }}</span></div>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+    {% if cards|length > 1 %}
+    <div class="pl-note">{{ T('All groups together, profit / loss:', 'সব দল মিলিয়ে লাভ / ক্ষতি:') }} <strong class="{{ 'pl-gain' if total_profit >= 0 else 'pl-loss' }}">{{ taka(total_profit) }}</strong></div>
+    {% endif %}
+    {% else %}
+    <div class="card"><div class="pl-empty">
+      <div style="font-size:46px">🐄</div>
+      <h3 style="color:var(--text);margin:8px 0">{{ T('No group yet', 'এখনো কোনো দল নেই') }}</h3>
+      <p style="font-size:14px">{{ T('A group is a set of animals you keep and count together, for example your milking cows or this season\'s fattening goats. Add one on the right, then write down milk, feed, births, deaths, vaccines and sales as they happen. The app adds it all up for you.', 'দল মানে যে পশুগুলো একসাথে রেখে হিসাব করেন, যেমন আপনার দুধেল গাই বা এই মৌসুমের মোটাতাজা ছাগল। ডানে একটা যোগ করুন, তারপর দুধ, খাবার, জন্ম, মৃত্যু, টিকা আর বিক্রি যখন যা হয় লিখে রাখুন। হিসাব অ্যাপ করে দেবে।') }}</p>
+    </div></div>
+    {% endif %}
+  </div>
+
+  <div>
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-body" style="padding:14px 16px">
+      <details {{ 'open' if not cards }}>
+        <summary style="cursor:pointer;font-weight:700;font-size:14px">{{ T('How to use this page', 'এই পাতা কীভাবে ব্যবহার করবেন') }}</summary>
+        <ol style="margin:10px 0 0;padding-left:20px;font-size:13.5px;line-height:1.7;color:var(--text)">
+          <li>{{ T('Add a group: type, date, number of animals, price paid for one.', 'একটা দল খুলুন: ধরন, তারিখ, পশুর সংখ্যা, একটার দাম।') }}</li>
+          <li>{{ T('Each day write milk, feed given, and any birth or death (Daily log tab).', 'রোজ দুধ, দেওয়া খাবার আর জন্ম বা মৃত্যু লিখুন (দৈনিক হিসাব ট্যাব)।') }}</li>
+          <li>{{ T('Write every cost and sale (Costs & sales). For animals sold, write how many and, if weighed, the total kg.', 'প্রতিটা খরচ ও বিক্রি লিখুন (খরচ ও বিক্রি)। পশু বিক্রিতে কতটা আর ওজন করলে মোট কেজিও লিখুন।') }}</li>
+          <li>{{ T('Write vaccines and treatments with a "next due" date to get a reminder here and on the Dashboard.', 'টিকা ও চিকিৎসা লিখুন, "পরেরবার কবে" দিলে এখানে ও ড্যাশবোর্ডে রিমাইন্ডার আসবে।') }}</li>
+          <li>{{ T('Open Overview for profit or loss, then print the report or download the CSV.', 'লাভ-ক্ষতির জন্য সারসংক্ষেপ দেখুন, তারপর রিপোর্ট প্রিন্ট বা CSV নামান।') }}</li>
+        </ol>
+      </details>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fas fa-plus-circle"></i> {{ T('New group', 'নতুন দল') }}</h3></div>
+    <div class="card-body">
+      <form method="POST" action="{{ url_for('livestock.add_group') }}">
+        <div class="form-group"><label class="form-label">{{ T('Group name', 'দলের নাম') }}</label>
+          <input class="form-control" name="name" maxlength="60" required placeholder="{{ T('e.g. Milking cows', 'যেমন: দুধেল গাই') }}"></div>
+        <div class="form-group"><label class="form-label">{{ T('Type', 'ধরন') }}</label>
+          <select class="form-control" name="kind">{% for k in kinds %}<option value="{{ k }}">{{ label(kind_label, k, is_bn) }}</option>{% endfor %}</select></div>
+        <div class="form-group"><label class="form-label">{{ T('Date you started keeping them', 'যেদিন থেকে রাখছেন') }}</label>
+          <input type="date" class="form-control" name="start_date" value="{{ today }}" max="{{ today }}" required></div>
+        <div class="form-group"><label class="form-label">{{ T('Number of animals', 'পশুর সংখ্যা') }}</label>
+          <input type="number" class="form-control" name="count" min="1" max="100000" inputmode="numeric" required></div>
+        <div class="form-group"><label class="form-label">{{ T('Price paid for one animal (৳, 0 if home-born)', 'একটা পশুর কেনা দাম (৳, ঘরে জন্ম হলে ০)') }}</label>
+          <input type="number" class="form-control" name="unit_cost" min="0" step="0.01" inputmode="decimal" value="0"></div>
+        <div class="form-group"><label class="form-label">{{ T('Note (optional)', 'নোট (ঐচ্ছিক)') }}</label>
+          <input class="form-control" name="notes" maxlength="300"></div>
+        <button class="btn btn-primary" type="submit" style="width:100%"><i class="fas fa-cow"></i> {{ T('Add group', 'দল যোগ করুন') }}</button>
+      </form>
+      <div class="pl-note">{{ T('This is your own record book. The app does not tell you which vaccine or medicine your animals need, or what is normal for milk, feed or weight.', 'এটা আপনার নিজের হিসাবের খাতা। কোন টিকা বা ওষুধ লাগবে, বা দুধ, খাবার, ওজনের "স্বাভাবিক" মান কী, অ্যাপ তা বলে না।') }}</div>
+    </div>
+  </div>
+</div>
+  </div>
+{% endblock %}
