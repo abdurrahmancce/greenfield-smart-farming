@@ -1,4 +1,4 @@
-"""Financial statement (a Pro feature): crop and poultry money entries added up over a period, to print or download."""
+"""Financial statement (a Pro feature): crop, poultry and cattle & goat money entries added up over a period, to print or download."""
 from flask import Blueprint, Response
 
 bp = Blueprint("statement", __name__)
@@ -94,8 +94,8 @@ def statement_csv():
     if _busy(user["id"]):
         return redirect(url_for("statement.statement_page"))
     entries, s, preset, today = _build(user["id"])
-    head = ["Date", "Source", "Type", "Category", "Farm / batch", "Amount (BDT)", "Note"]
-    rows = [[e["date"], "Crops" if e["source"] == "crop" else "Poultry", e["kind"], st.cat_label(e, False), e["ref"], round(e["amount"], 2), e["note"]]
+    head = ["Date", "Source", "Type", "Category", "Farm / batch / group", "Amount (BDT)", "Note"]
+    rows = [[e["date"], {"crop": "Crops", "poultry": "Poultry", "livestock": "Cattle & goats"}[e["source"]], e["kind"], st.cat_label(e, False), e["ref"], round(e["amount"], 2), e["note"]]
             for e in sorted(entries, key=lambda e: e["date"])]
     for k, v in (("Total income", s["income"]), ("Total expenses", s["expense"]), ("Net (income minus expenses)", s["net"])):
         rows.append([s["end"], "Summary", "", k, "%s to %s" % (s["start"], s["end"]), round(v, 2), ""])

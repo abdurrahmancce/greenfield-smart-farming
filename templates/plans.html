@@ -78,7 +78,7 @@
       'groups':    ('fa-cow', T('Open cattle & goat groups', 'চালু গরু-ছাগলের দল'), T('Close a group to free a place', 'দল বন্ধ করলে জায়গা খালি হয়')),
       'saved':     ('fa-floppy-disk', T('Saved plans (Plan before planting)', 'সংরক্ষিত পরিকল্পনা (চাষের আগে হিসাব)'), T('Keep each what-if and open it again later', 'প্রতিটি হিসাব রেখে পরে আবার খুলুন')),
       'compare':   ('fa-table-columns', T('Compare saved plans side by side', 'সংরক্ষিত পরিকল্পনা পাশাপাশি তুলনা'), T('See which crop plan earns most for your own numbers', 'আপনার নিজের সংখ্যায় কোন ফসলে বেশি আয় তা দেখুন')),
-      'statement': ('fa-file-invoice-dollar', T('Financial statement', 'আর্থিক বিবরণী'), T('Crops and poultry together, by month; print, PDF, CSV', 'ফসল ও হাঁস-মুরগি একসাথে, মাস অনুযায়ী; প্রিন্ট, PDF, CSV'))} %}
+      'statement': ('fa-file-invoice-dollar', T('Financial statement', 'আর্থিক বিবরণী'), T('Crops, poultry and cattle & goats together, by month; print, PDF, CSV', 'ফসল, হাঁস-মুরগি ও গরু-ছাগল একসাথে, মাস অনুযায়ী; প্রিন্ট, PDF, CSV'))} %}
     {% for b in benefits %}{% set m = meta[b.key] %}{% set locked = b.pro_only and not info.pro %}
     <div class="bn-row {{ 'bn-lock' if locked }}">
       <div class="bn-ic"><i class="fas {{ m[0] }}"></i></div>
@@ -102,7 +102,7 @@
       <tr><td>{{ T('Open cattle & goat groups at the same time', 'একসাথে চালু গরু-ছাগলের দল') }}</td><td>{{ free.livestock_groups }}</td><td>{{ pro.livestock_groups }}</td></tr>
       <tr><td>{{ T('Saved plans in Plan before planting', 'চাষের আগে হিসাবে সংরক্ষিত পরিকল্পনা') }}</td><td>{{ free.saved_plans }}</td><td>{{ pro.saved_plans }}</td></tr>
       <tr><td>{{ T('Compare saved plans side by side', 'সংরক্ষিত পরিকল্পনা পাশাপাশি তুলনা') }}</td><td>—</td><td>✓</td></tr>
-      <tr><td>{{ T('Financial statement: crops and poultry together, by month, with print/PDF and CSV', 'আর্থিক বিবরণী: ফসল ও হাঁস-মুরগি একসাথে, মাস ধরে, প্রিন্ট/PDF ও CSV সহ') }}{{ new_pill('plans:statement') }}</td><td>—</td><td>✓</td></tr>
+      <tr><td>{{ T('Financial statement: crops, poultry and cattle & goats together, by month, with print/PDF and CSV', 'আর্থিক বিবরণী: ফসল, হাঁস-মুরগি ও গরু-ছাগল একসাথে, মাস ধরে, প্রিন্ট/PDF ও CSV সহ') }}{{ new_pill('plans:statement') }}</td><td>—</td><td>✓</td></tr>
       <tr><td>{{ T('Farms, notes, irrigation, income & expenses, weather, fertilizer calculator, symptom checker, poultry records, CSV and printable farm and poultry reports', 'খামার, নোট, সেচ, আয়-ব্যয়, আবহাওয়া, সার ক্যালকুলেটর, লক্ষণ-পরীক্ষা, হাঁস-মুরগির রেকর্ড, CSV ও প্রিন্টযোগ্য রিপোর্ট') }}</td><td>✓</td><td>✓</td></tr>
       <tr><td>{{ T('Your data stays yours and can be downloaded or deleted any time', 'আপনার ডেটা আপনারই; যেকোনো সময় ডাউনলোড বা মুছে ফেলা যায়') }}</td><td>✓</td><td>✓</td></tr>
     </tbody></table>

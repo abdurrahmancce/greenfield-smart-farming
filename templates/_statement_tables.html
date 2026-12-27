@@ -7,11 +7,11 @@
   <div class="st-t"><b>{{ s.entries }}</b><span>{{ T('entries counted', 'গোনা এন্ট্রি') }}</span></div>
 </div>
 
-<h2>{{ T('Crops and poultry', 'ফসল ও হাঁস-মুরগি') }}</h2>
+<h2>{{ T('Crops, poultry and cattle & goats', 'ফসল, হাঁস-মুরগি ও গরু-ছাগল') }}</h2>
 <div class="st-scroll"><table>
   <thead><tr><th></th><th class="r">{{ T('Income', 'আয়') }}</th><th class="r">{{ T('Expenses', 'খরচ') }}</th><th class="r">{{ T('Net', 'নিট') }}</th></tr></thead>
   <tbody>
-  {% for name, d in ((T('Crops (farms)', 'ফসল (খামার)'), s.crop), (T('Poultry', 'হাঁস-মুরগি'), s.poultry)) %}
+  {% for name, d in ((T('Crops (farms)', 'ফসল (খামার)'), s.crop), (T('Poultry', 'হাঁস-মুরগি'), s.poultry), (T('Cattle & goats', 'গরু-ছাগল'), s.livestock)) %}
   <tr><td>{{ name }}</td><td class="r">{{ taka(d.income) }}</td><td class="r">{{ taka(d.expense) }}</td>
       <td class="r {{ 'gain' if d.income - d.expense >= 0 else 'loss' }}">{{ '-' if d.income - d.expense < 0 }}{{ taka((d.income - d.expense)|abs) }}</td></tr>
   {% endfor %}
@@ -54,4 +54,14 @@
       <td class="r {{ 'gain' if b.net >= 0 else 'loss' }}">{{ '-' if b.net < 0 }}{{ taka(b.net|abs) }}</td></tr>{% endfor %}
   </tbody></table></div>
 <p class="st-mut" style="font-size:12.5px">{{ T('A batch that is still running shows only the money entered so far.', 'যে ব্যাচ এখনো চলছে তার শুধু এখন পর্যন্ত লেখা হিসাব দেখানো হয়।') }}</p>
+{% endif %}
+{% if s.groups %}
+<h2>{{ T('By cattle & goat group', 'গরু-ছাগলের দল অনুযায়ী') }}</h2>
+<div class="st-scroll"><table>
+  <thead><tr><th>{{ T('Group', 'দল') }}</th><th class="r">{{ T('Income', 'আয়') }}</th><th class="r">{{ T('Expenses', 'খরচ') }}</th><th class="r">{{ T('Net', 'নিট') }}</th></tr></thead>
+  <tbody>{% for g in s.groups %}
+  <tr><td>{{ g.name }}</td><td class="r">{{ taka(g.income) }}</td><td class="r">{{ taka(g.expense) }}</td>
+      <td class="r {{ 'gain' if g.net >= 0 else 'loss' }}">{{ '-' if g.net < 0 }}{{ taka(g.net|abs) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+<p class="st-mut" style="font-size:12.5px">{{ T('Animals still kept are not counted as income, so a running group can show a loss.', 'এখনো রেখে দেওয়া পশুর দাম আয় ধরা হয় না, তাই চলমান দল ক্ষতিতে দেখাতে পারে।') }}</p>
 {% endif %}

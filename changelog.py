@@ -253,6 +253,11 @@ _ENTRIES = [
        "milk, feed, births and deaths each day, costs and sales, vaccine dates you choose and weights. You get profit or "
        "loss, a printable report and CSV, and entries can be saved with no signal. Free allows 3 open groups; Pro more.",
        screens=("livestock",)),
+    _r("2026-12-27", "feature", "Financial statement now includes cattle and goats",
+       "The Pro financial statement adds your cattle and goat sales, costs, vaccine and vet costs and the price paid for "
+       "animals to the totals, months and types, with a table for each group. Animals you still keep are not counted as "
+       "income, so a running group can show a loss until you sell.",
+       screens=("statement",)),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

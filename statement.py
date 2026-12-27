@@ -1,4 +1,4 @@
-"""Financial statement: the person's own crop and poultry money entries added up over a period they choose.
+"""Financial statement: the person's own crop, poultry and cattle & goat money entries added up over a period they choose.
 
 Pure sums of what was typed in. Nothing is estimated, nothing is compared with a "normal" figure, and the statement
 says so on its face: it is a summary of the owner's own entries, not an audited document.
@@ -6,6 +6,7 @@ SQL is written out in full (no f-string SQL).
 """
 from datetime import date, timedelta
 
+import livestock_calc as lc
 import poultry_calc as pc
 
 MAX_DAYS = 1830            # five years
@@ -60,10 +61,29 @@ def collect(conn, uid, start, end):
         if amt > 0:
             out.append({"date": str(r["d"])[:10], "source": "poultry", "kind": "expense", "cat": "chicks", "cat_key": "pc",
                         "amount": amt, "ref": r["ref"], "note": "chicks / ducklings bought"})
+    for r in conn.execute("SELECT m.rec_date AS d, m.type AS t, m.category AS c, m.amount AS amt, m.note AS note, g.name AS ref "
+                          "FROM livestock_money m LEFT JOIN livestock_groups g ON g.id=m.group_id WHERE m.user_id=? AND m.rec_date>=? AND m.rec_date<=? "
+                          "ORDER BY m.rec_date LIMIT ?", (uid, a, b, MAX_ROWS)).fetchall():
+        inc = r["t"] == "income"
+        out.append({"date": str(r["d"])[:10], "source": "livestock", "kind": "income" if inc else "expense",
+                    "cat": r["c"] or "other", "cat_key": "li" if inc else "le", "amount": pc._f(r["amt"]),
+                    "ref": r["ref"] or "(group removed)", "note": r["note"] or ""})
+    for r in conn.execute("SELECT h.rec_date AS d, h.cost AS amt, h.name AS note, g.name AS ref "
+                          "FROM livestock_health h LEFT JOIN livestock_groups g ON g.id=h.group_id WHERE h.user_id=? AND h.rec_date>=? AND h.rec_date<=? "
+                          "AND h.cost>0 ORDER BY h.rec_date LIMIT ?", (uid, a, b, MAX_ROWS)).fetchall():
+        out.append({"date": str(r["d"])[:10], "source": "livestock", "kind": "expense", "cat": "health", "cat_key": "lh",
+                    "amount": pc._f(r["amt"]), "ref": r["ref"] or "(group removed)", "note": r["note"] or ""})
+    for r in conn.execute("SELECT start_date AS d, name AS ref, unit_cost AS uc, initial_count AS n FROM livestock_groups "
+                          "WHERE user_id=? AND start_date>=? AND start_date<=?", (uid, a, b)).fetchall():
+        amt = round(pc._f(r["uc"]) * int(r["n"] or 0), 2)
+        if amt > 0:
+            out.append({"date": str(r["d"])[:10], "source": "livestock", "kind": "expense", "cat": "animals_bought", "cat_key": "lc",
+                        "amount": amt, "ref": r["ref"], "note": "animals bought"})
     return out
 
 
-_EXTRA = {"health": ("Vaccines, medicine & vet", "টিকা, ওষুধ ও ডাক্তার"), "chicks": ("Chicks / ducklings bought", "বাচ্চা কেনা")}
+_EXTRA = {"health": ("Vaccines, medicine & vet", "টিকা, ওষুধ ও ডাক্তার"), "chicks": ("Chicks / ducklings bought", "বাচ্চা কেনা"),
+          "animals_bought": ("Animals bought", "কেনা পশু")}
 
 
 def cat_label(e, bn):
@@ -71,8 +91,12 @@ def cat_label(e, bn):
         return pc.label(pc.EXPENSE_LABEL, e["cat"], bn)
     if e["cat_key"] == "pi":
         return pc.label(pc.INCOME_LABEL, e["cat"], bn)
-    if e["cat_key"] in ("ph", "pc"):
+    if e["cat_key"] in ("ph", "pc", "lh", "lc"):
         return pc.label(_EXTRA, e["cat"], bn)
+    if e["cat_key"] == "le":
+        return pc.label(lc.EXPENSE_LABEL, e["cat"], bn)
+    if e["cat_key"] == "li":
+        return pc.label(lc.INCOME_LABEL, e["cat"], bn)
     return e["cat"]
 
 
@@ -88,7 +112,7 @@ def summarize(entries, start, end, bn=False, farm_areas=None):
     exp = sum(e["amount"] for e in entries if e["kind"] == "expense")
     months = {k: {"income": 0.0, "expense": 0.0} for k in _months(start, end)}
     cats = {"income": {}, "expense": {}}
-    farms, batches = {}, {}
+    farms, batches, groups = {}, {}, {}
     for e in entries:
         k = e["date"][:7]
         if k in months:
@@ -96,7 +120,7 @@ def summarize(entries, start, end, bn=False, farm_areas=None):
         c = cat_label(e, bn)
         cats[e["kind"]][c.lower()] = cats[e["kind"]].get(c.lower(), [c, 0.0])
         cats[e["kind"]][c.lower()][1] += e["amount"]
-        bucket = farms if e["source"] == "crop" else batches
+        bucket = farms if e["source"] == "crop" else (groups if e["source"] == "livestock" else batches)
         b = bucket.setdefault(e["ref"], {"name": e["ref"], "income": 0.0, "expense": 0.0})
         b[e["kind"]] += e["amount"]
 
@@ -119,10 +143,12 @@ def summarize(entries, start, end, bn=False, farm_areas=None):
                    "net": v["income"] - v["expense"]} for k, v in months.items()]
     crop = [e for e in entries if e["source"] == "crop"]
     pou = [e for e in entries if e["source"] == "poultry"]
+    liv = [e for e in entries if e["source"] == "livestock"]
     part = lambda xs, k: sum(e["amount"] for e in xs if e["kind"] == k)
     return {"start": start.isoformat(), "end": end.isoformat(), "entries": len(entries),
             "income": inc, "expense": exp, "net": inc - exp,
             "months": month_rows, "inc_cats": cat_rows("income", inc), "exp_cats": cat_rows("expense", exp),
-            "farms": sidebar(farms, farm_areas), "batches": sidebar(batches),
+            "farms": sidebar(farms, farm_areas), "batches": sidebar(batches), "groups": sidebar(groups),
             "crop": {"income": part(crop, "income"), "expense": part(crop, "expense")},
-            "poultry": {"income": part(pou, "income"), "expense": part(pou, "expense")}}
+            "poultry": {"income": part(pou, "income"), "expense": part(pou, "expense")},
+            "livestock": {"income": part(liv, "income"), "expense": part(liv, "expense")}}

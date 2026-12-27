@@ -2,7 +2,7 @@
 {% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
 {% block title %}{{ T('Financial statement', 'আর্থিক বিবরণী') }}{% endblock %}
 {% block page_title %}📑 {{ T('Financial statement', 'আর্থিক বিবরণী') }}{% endblock %}
-{% block page_sub %}{{ T('Your crop and poultry money in one statement, to print or download.', 'ফসল ও হাঁস-মুরগির আয়-ব্যয় এক বিবরণীতে, প্রিন্ট বা ডাউনলোড করার জন্য।') }}{% endblock %}
+{% block page_sub %}{{ T('Your crop, poultry and cattle & goat money in one statement, to print or download.', 'ফসল, হাঁস-মুরগি ও গরু-ছাগলের আয়-ব্যয় এক বিবরণীতে, প্রিন্ট বা ডাউনলোড করার জন্য।') }}{% endblock %}
 
 {% block head %}
 <style>
@@ -34,7 +34,7 @@
   <p>{{ T('It adds up everything you entered for your farms and poultry over a period you choose:', 'আপনি খামার ও হাঁস-মুরগির জন্য যা লিখেছেন তা আপনার বাছা সময়ের জন্য যোগ করে দেখায়:') }}</p>
   <ul>
     <li>{{ T('Income, expenses and net, month by month', 'মাস ধরে আয়, খরচ ও নিট') }}</li>
-    <li>{{ T('Income and expenses by type, by farm and by poultry batch', 'ধরন, খামার ও হাঁস-মুরগির ব্যাচ অনুযায়ী আয়-ব্যয়') }}</li>
+    <li>{{ T('Income and expenses by type, by farm, poultry batch and cattle & goat group', 'ধরন, খামার, হাঁস-মুরগির ব্যাচ ও গরু-ছাগলের দল অনুযায়ী আয়-ব্যয়') }}</li>
     <li>{{ T('A clean page to print or save as PDF, and a CSV for Excel', 'প্রিন্ট বা PDF করার পরিষ্কার পাতা, আর Excel-এর জন্য CSV') }}</li>
   </ul>
   <p class="st-mut" style="font-size:13px;max-width:520px;margin:0 auto 14px">{{ T('It is a summary of your own entries, not an audited document. Ask your bank which papers they need.', 'এটি আপনার নিজের লেখা এন্ট্রির সারাংশ, নিরীক্ষিত নথি নয়। ব্যাংকের কী কাগজ লাগবে তা তাদের জিজ্ঞেস করুন।') }}</p>
@@ -64,7 +64,7 @@
 </div>
 <div class="st-card">
   {% if s.entries == 0 %}
-  <p>{{ T('No income or expense entries in this period. Add them in the Expense Tracker or in a poultry batch, then come back.', 'এই সময়ে কোনো আয়-খরচের এন্ট্রি নেই। খরচ ট্র্যাকার বা হাঁস-মুরগির ব্যাচে যোগ করে আবার আসুন।') }}</p>
+  <p>{{ T('No income or expense entries in this period. Add them in the Expense Tracker, a poultry batch or a cattle & goat group, then come back.', 'এই সময়ে কোনো আয়-খরচের এন্ট্রি নেই। খরচ ট্র্যাকার বা হাঁস-মুরগির ব্যাচে যোগ করে আবার আসুন।') }}</p>
   {% else %}
   {% include "_statement_tables.html" %}
   <p class="st-mut" style="font-size:12.5px;margin-top:16px">{{ T('A summary of your own entries, not audited. Ask your bank which documents they need.', 'আপনার নিজের লেখা এন্ট্রির সারাংশ, নিরীক্ষিত নয়। ব্যাংকের কী নথি লাগবে তা তাদের জিজ্ঞেস করুন।') }}</p>
