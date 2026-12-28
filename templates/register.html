@@ -21,8 +21,8 @@
     .auth-card{background:#fff;border-radius:20px;width:100%;max-width:460px;
          box-shadow:0 24px 80px rgba(0,0,0,.3);position:relative;z-index:1;overflow:hidden}
     .auth-top{background:linear-gradient(135deg,#1B5E20,#43A047);padding:32px 36px 26px;text-align:center;color:#fff}
-    .auth-logo{width:58px;height:58px;border-radius:15px;background:rgba(255,255,255,.18);
-         display:flex;align-items:center;justify-content:center;font-size:26px;margin:0 auto 12px}
+    .auth-logo{width:74px;height:74px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;box-shadow:0 8px 22px rgba(0,0,0,.22)}
+    .auth-logo img{width:58px;height:58px;display:block}
     .auth-top h1{font-size:21px;font-weight:800;margin-bottom:3px}
     .auth-top p{font-size:13px;opacity:.75}
     .auth-body{padding:26px 32px 30px}
@@ -63,6 +63,7 @@
   <meta name="theme-color" content="#2E7D32"/>
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png"/>
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"/>
+  <link rel="icon" href="/static/favicon.ico" sizes="any"/>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="mobile-web-app-capable" content="yes"/>
 </head>
@@ -75,7 +76,7 @@
 <div class="auth-card">
   <!-- Top -->
   <div class="auth-top">
-    <div class="auth-logo"><i class="fas fa-seedling"></i></div>
+    <div class="auth-logo"><img src="{{ url_for('static', filename='img/logo-mark-128.png') }}" alt="GreenField" width="58" height="58"/></div>
     <h1>Create Your Account</h1>
     <p>Start managing your farms smarter today</p>
     <div class="step-dots" style="margin-top:14px;margin-bottom:0">

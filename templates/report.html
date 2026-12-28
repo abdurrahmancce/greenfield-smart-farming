@@ -24,7 +24,7 @@
   table{font-size:11px!important}
 }
 
-.rp-logo{width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,#2E7D32,#43A047);
+.rp-logo{width:48px;height:48px;border-radius:12px;background:none;
          display:flex;align-items:center;justify-content:center;font-size:22px;color:#fff;flex-shrink:0}
 .rp-title{font-size:24px;font-weight:900;color:#1B5E20;margin-bottom:2px}
 .rp-subtitle{font-size:12.5px;color:#666}
@@ -109,7 +109,7 @@ html[data-theme="dark"] .report-paper .stage-pill{background:rgba(129,199,132,.1
 
     <!-- Header -->
     <div style="display:flex;align-items:flex-start;gap:16px;margin-bottom:8px">
-      <div class="rp-logo">🌾</div>
+      <div class="rp-logo"><img src="{{ LOGO_MARK_URI }}" alt="" width="48" height="48" style="display:block"/></div>
       <div>
         <div class="rp-title">GreenField Farm Report</div>
         <div class="rp-subtitle">Farmer: <strong>{{ user.name }}</strong> &nbsp;|&nbsp; Date: <strong>{{ today }}</strong></div>
@@ -287,7 +287,7 @@ function downloadReport() {
   <title>GreenField Farm Report</title>
   <style>
     body{font-family:Arial,sans-serif;padding:20px;color:#333;max-width:900px;margin:0 auto}
-    .rp-logo{width:48px;height:48px;border-radius:12px;background:#2E7D32;display:inline-flex;align-items:center;justify-content:center;font-size:22px}
+    .rp-logo{width:48px;height:48px;display:inline-flex;align-items:center;justify-content:center}.rp-logo img{width:48px;height:48px}
     .rp-title{font-size:22px;font-weight:900;color:#1B5E20}
     .rp-divider{height:2px;background:#2E7D32;margin:16px 0}
     .rp-section-title{font-size:13px;font-weight:800;color:#1B5E20;text-transform:uppercase;padding-bottom:6px;border-bottom:2px solid #E8F5E9;margin-bottom:12px}

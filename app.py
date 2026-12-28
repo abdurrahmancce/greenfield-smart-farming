@@ -13,7 +13,7 @@ from calendar import month_abbr
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask import (Flask, render_template, request, redirect,
                    url_for, jsonify, flash, session, Response, abort,
-                   g, has_request_context)
+                   g, has_request_context, send_from_directory)
 import i18n
 import vision
 import farm_tasks
@@ -806,9 +806,13 @@ def _mail_page(name, title, lead, button, link, foot):
     """One simple, safe HTML e-mail body (every value that came from a user is escaped)."""
     import html as _html
     name = _html.escape(str(name or ""))[:80]
+    p = urlparse(str(link or ""))
+    logo = (f'<p style="text-align:center;margin:0 0 6px"><img src="{_html.escape(p.scheme)}://{_html.escape(p.netloc)}/static/img/logo-mark-128.png" '
+            f'width="64" height="64" alt="GreenField" style="display:inline-block"></p>') if p.scheme == "https" and p.netloc else ""
     return f"""
         <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto">
-          <h2 style="color:#2E7D32">🌱 {_html.escape(title)}</h2>
+          {logo}
+          <h2 style="color:#2E7D32">{"" if logo else "🌱 "}{_html.escape(title)}</h2>
           <p>Hi {name},</p>
           <p>{_html.escape(lead)}</p>
           <p style="text-align:center;margin:28px 0">
@@ -3754,6 +3758,25 @@ def healthz():
     r = Response("ok", mimetype="text/plain")
     r.headers["Cache-Control"] = "no-store"
     return r
+
+@app.route("/favicon.ico")
+def favicon():
+    r = send_from_directory(app.static_folder, "favicon.ico", mimetype="image/x-icon")
+    r.headers["Cache-Control"] = "public, max-age=86400"
+    return r
+
+
+def _logo_data_uri():
+    """The small logo as a data: address, so printed reports and saved pages show it with no extra request."""
+    try:
+        with open(os.path.join(app.static_folder, "img", "logo-mark-128.png"), "rb") as fh:
+            return "data:image/png;base64," + base64.b64encode(fh.read()).decode()
+    except OSError:
+        return ""
+
+
+app.jinja_env.globals["LOGO_MARK_URI"] = _logo_data_uri()
+
 
 @app.route("/sw.js")
 def service_worker():

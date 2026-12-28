@@ -11,7 +11,7 @@
  *  - The app asks us to save the main pages in the background while online ('warm'), so they open offline
  *    even if the farmer never visited them.
  */
-const VERSION = 'v16';
+const VERSION = 'v17';
 const STATIC = 'gf-static-' + VERSION;
 const PAGES = 'gf-pages-' + VERSION;
 const SLOW_MS = 3500;               // after this, prefer the saved copy of a page (if it is under 12 h old)
@@ -38,7 +38,7 @@ const PRECACHE = [
   '/static/vendor/fontawesome/webfonts/fa-solid-900.woff2',
   '/static/manifest.json',
   '/static/icons/icon-192.png',
-  '/static/icons/icon-512.png',
+  '/static/img/logo-mark-128.png',
 ];
 
 self.addEventListener('install', e => {
@@ -183,7 +183,7 @@ self.addEventListener('push', e => {
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = { title: 'GreenField', body: e.data ? e.data.text() : '' }; }
   e.waitUntil(self.registration.showNotification(d.title || 'GreenField', {
     body: d.body || '', tag: d.tag || 'gf-alert', icon: '/static/icons/icon-192.png',
-    badge: '/static/icons/icon-192.png', data: { url: d.url || '/dashboard' }
+    badge: '/static/icons/badge-96.png', data: { url: d.url || '/dashboard' }
   }));
 });
 self.addEventListener('notificationclick', e => {

@@ -20,6 +20,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png"/>
   <link rel="icon" type="image/png" sizes="96x96"  href="/static/icons/icon-96.png"/>
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"/>
+  <link rel="icon" href="/static/favicon.ico" sizes="any"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Poppins:wght@400;500;600;700;800;900&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet"/>
@@ -189,9 +190,10 @@
   /* ── Sidebar brand pill enhancement ── */
   .sidebar-brand { padding: 20px 16px 16px; }
   .brand-logo {
-    background: linear-gradient(135deg, #2E7D32, #66BB6A);
-    box-shadow: 0 4px 16px rgba(46,125,50,.5);
+    background: none; box-shadow: none;
+    filter: drop-shadow(0 3px 8px rgba(0,0,0,.4));
   }
+  .brand-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
   .brand-text h2 { letter-spacing: -.4px; font-size: 15.5px; }
 
   /* ── Nav active line ── */
@@ -347,8 +349,8 @@
   <!-- ═══ SIDEBAR ═══════════════════════════════════════════ -->
   <aside class="sidebar" id="sidebar">
     <a class="sidebar-brand" href="{{ url_for('dashboard') }}" title="{{ 'ড্যাশবোর্ডে যান' if is_bn else 'Go to Dashboard' }}" aria-label="GreenField — {{ 'ড্যাশবোর্ড' if is_bn else 'Dashboard' }}" style="display:flex;align-items:center;gap:13px;border-bottom:1px solid rgba(255,255,255,.07);text-decoration:none;color:inherit;cursor:pointer">
-      <div class="brand-logo" style="width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:21px;flex-shrink:0">
-        <i class="fas fa-seedling" style="color:#fff"></i>
+      <div class="brand-logo" style="width:46px;height:46px;flex-shrink:0">
+        <img src="{{ url_for('static', filename='img/logo-mark-128.png') }}" alt="" width="46" height="46" decoding="async"/>
       </div>
       <div class="brand-text">
         <h2 style="font-size:15.5px;font-weight:900;color:#fff;letter-spacing:-.4px">GreenField</h2>

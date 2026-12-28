@@ -15,12 +15,21 @@
   <title>GreenField — Smart Farming Platform</title>
   <!-- PWA -->
   <link rel="manifest" href="/static/manifest.json"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:site_name" content="GreenField Smart Farming"/>
+  <meta property="og:title" content="GreenField — Smart Farming Platform"/>
+  <meta property="og:description" content="A free smart-farming web app for Bangladesh: farm records, weather, crop tasks, disease check, soil sensors and a yield and profit forecast."/>
+  <meta property="og:image" content="{{ url_for('static', filename='img/og-card.jpg', _external=True, _scheme='https') }}"/>
+  <meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/>
+  <meta name="twitter:card" content="summary_large_image"/>
+  <meta name="twitter:image" content="{{ url_for('static', filename='img/og-card.jpg', _external=True, _scheme='https') }}"/>
   <meta name="theme-color" content="#2E7D32"/>
   <meta name="mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-title" content="GreenField"/>
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png"/>
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"/>
+  <link rel="icon" href="/static/favicon.ico" sizes="any"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"/>
@@ -43,7 +52,7 @@
 
 <!-- ── NAVBAR ─────────────────────────────────────────────────── -->
 <nav class="home-nav">
-  <a class="home-brand" href="{{ url_for('dashboard') if session.get('user_id') else url_for('index') }}" style="text-decoration:none;color:inherit" title="{{ 'Go to Dashboard' if session.get('user_id') else 'GreenField Home' }}"><i class="fas fa-seedling"></i> GreenField</a>
+  <a class="home-brand" href="{{ url_for('dashboard') if session.get('user_id') else url_for('index') }}" style="text-decoration:none;color:inherit" title="{{ 'Go to Dashboard' if session.get('user_id') else 'GreenField Home' }}"><img src="{{ url_for('static', filename='img/logo-mark-128.png') }}" alt="" width="30" height="30" style="width:30px;height:30px;vertical-align:-9px;margin-right:2px"/>GreenField</a>
   <div class="home-nav-links">
     <a href="#features">Features</a>
     <a href="#how">How it works</a>
@@ -187,7 +196,7 @@
 
 <!-- ── CTA ───────────────────────────────────────────────────── -->
 <section class="cta-banner">
-  <i class="fas fa-seedling" style="font-size:38px;color:var(--p-light)"></i>
+  <img src="{{ url_for('static', filename='img/logo-mark.webp') }}" alt="GreenField" width="84" height="84" style="display:block;margin:0 auto 10px;width:84px;height:84px;filter:drop-shadow(0 4px 12px rgba(0,0,0,.3))"/>
   <h2>Ready to grow smarter?</h2>
   <p>Join GreenField today — free forever, runs locally on your machine.</p>
   {% if current_user %}

@@ -6,6 +6,8 @@
 <meta name="robots" content="noindex">
 <title>{{ T('Financial statement', 'আর্থিক বিবরণী') }} - {{ user.name }}</title>
 <style>
+.gf-brand{display:flex;align-items:center;gap:8px;font-weight:800;color:#1b5e20;font-size:14px;margin:0 0 10px}.gf-brand img{width:34px;height:34px}
+
 :root{color-scheme:light}
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Bengali",sans-serif;color:#1b2a1f;background:#fff;margin:0;padding:24px;line-height:1.45}
 .wrap{max-width:860px;margin:0 auto}
@@ -27,6 +29,7 @@ td{padding:6px 8px;border-bottom:1px solid #e4eae2;vertical-align:top}
 </head>
 <body><div class="wrap">
 <div class="bar"><button type="button" id="prt">{{ T('Print / save as PDF', 'প্রিন্ট / PDF করুন') }}</button><a href="{{ url_for('statement.statement_page') }}">{{ T('Back', 'ফিরে যান') }}</a></div>
+<div class="gf-brand"><img src="{{ LOGO_MARK_URI }}" alt="" width="34" height="34"/> <span>GreenField Smart Farming</span></div>
 <h1>{{ T('Financial statement', 'আর্থিক বিবরণী') }}</h1>
 <div class="sub">{{ user.name }} · {{ T('period', 'সময়কাল') }} {{ s.start }} – {{ s.end }} · {{ T('prepared on', 'তৈরি') }} {{ today }}</div>
 {% include "_statement_tables.html" %}

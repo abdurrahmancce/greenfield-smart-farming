@@ -17,7 +17,7 @@
     .auth-card{background:#fff;border-radius:20px;width:100%;max-width:420px;box-shadow:0 24px 80px rgba(0,0,0,.3);position:relative;z-index:1;overflow:visible}
     .auth-top{border-radius:20px 20px 0 0;overflow:hidden}
     .auth-top{background:linear-gradient(135deg,#1B5E20,#43A047);padding:36px 36px 28px;text-align:center;color:#fff}
-    .auth-logo{width:60px;height:60px;border-radius:16px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;font-size:28px;margin:0 auto 14px}
+    .auth-logo{width:78px;height:78px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 14px;box-shadow:0 8px 22px rgba(0,0,0,.22)}.auth-logo img{width:62px;height:62px;display:block}
     .auth-top h1{font-size:22px;font-weight:800;margin-bottom:4px}
     .auth-top p{font-size:13px;opacity:.75}
     .auth-body{padding:28px 32px 32px}
@@ -51,6 +51,7 @@
   <meta name="theme-color" content="#2E7D32"/>
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png"/>
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"/>
+  <link rel="icon" href="/static/favicon.ico" sizes="any"/>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="mobile-web-app-capable" content="yes"/>
 </head>
@@ -63,7 +64,7 @@
 <div class="auth-card">
   <!-- Top banner -->
   <div class="auth-top">
-    <div class="auth-logo"><i class="fas fa-seedling"></i></div>
+    <div class="auth-logo"><img src="{{ url_for('static', filename='img/logo-mark-128.png') }}" alt="GreenField" width="62" height="62"/></div>
     <h1>Welcome Back</h1>
     <p>Sign in to your GreenField account</p>
   </div>

@@ -1,3 +1,5 @@
+<p align="center"><img src="static/img/logo.webp" alt="GreenField Smart Agriculture" width="260"></p>
+
 # 🌱 GreenField Smart Farming
 
 A multi-user smart-farming web app for Bangladeshi farmers: farms, crop-aware daily tasks, weather, money tracking, AI leaf-disease hints, push alerts and reports — usable on any phone, even with weak signal.
