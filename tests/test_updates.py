@@ -62,11 +62,12 @@ def test_updates_page_public_and_signed_in(client):
     assert 'id="whatsNew"' not in html                                # no pop-up on the full list
 
 
-def test_opening_the_page_counts_as_seen(client):
+def test_opening_the_page_counts_as_seen_on_this_device(client):
     c = _user()
     _set_seen("u@x.co", "u40")
+    assert b'id="whatsNew"' in c.get("/dashboard").data
     c.get("/updates")
-    assert _seen("u@x.co") == C.CURRENT
+    assert b'id="whatsNew"' not in c.get("/dashboard").data
 
 
 # ── pop-up ───────────────────────────────────────────────────────────

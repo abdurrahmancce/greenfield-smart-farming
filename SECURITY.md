@@ -62,3 +62,5 @@ Please open a private security advisory on GitHub (Security tab) instead of a pu
 - One saver per kind of record is shared by the form, the offline queue and the edit page, so the rules (no more deaths or sales than animals alive, no future dates, no milk for beef cattle or goats) are written once. An offline entry carries a random id so a retry cannot be saved twice.
 - No vaccine schedule, medicine or dose is ever suggested; reminder dates are the ones the farmer typed.
 - Included in "My data" download and removed with the account.
+
+- **"Seen" marks are per device (v71):** the What's-new pop-up and the green New tags are remembered in two HttpOnly, SameSite=Lax cookies of that browser (`gf_wn_<id>`, `gf_new_<id>`; Secure on https). They hold only a release number or screen names with update numbers, are named after the account so two people sharing a browser stay apart, are validated against the known release list / screen list on every read (anything else is ignored) and are capped in size. No database row is written any more; rows from before v71 stay exportable and are deleted with the account.

@@ -113,7 +113,7 @@ def test_menu_pill_shows_then_clears_for_good(rel):
     assert "no-store" in r.headers.get("Cache-Control", "")
     assert _navpills(c.get("/dashboard").get_data(as_text=True)) == {"plans"}   # reload: Poultry's pill is gone for good
     assert "data-new-screen" not in c.get("/poultry").get_data(as_text=True)
-    assert _q("SELECT screen, seen_n FROM new_seen")[0]["seen_n"] == 3
+    assert _q("SELECT 1 FROM new_seen") == []                         # remembered in this browser, not in the database
 
 
 def test_section_pill_stays_for_the_visit_then_goes(rel):
@@ -164,7 +164,7 @@ def test_seen_needs_sign_in(rel):
     anon = A.app.test_client()
     assert anon.post("/api/new-seen", json={"screen": "plans"}, headers=FETCH).status_code == 401
     assert anon.post("/api/new-seen", json={"screen": "plans"}, headers=H).status_code == 302
-    assert _q("SELECT 1 FROM new_seen") == []
+    assert not [k for k in ("gf_new_1", "gf_new_2") if anon.get_cookie(k)]
 
 
 def test_seen_ignores_anything_no_update_mentions(rel):
@@ -173,15 +173,16 @@ def test_seen_ignores_anything_no_update_mentions(rel):
         r = c.post("/api/new-seen", data=json.dumps(body), content_type="application/json", headers=FETCH)
         assert r.status_code == 200 and r.get_json()["changed"] is False
     assert c.post("/api/new-seen", data="not json", content_type="text/plain", headers=FETCH).get_json()["changed"] is False
-    assert _q("SELECT 1 FROM new_seen") == []                         # nothing stored, so the table cannot be flooded
+    uid = _q("SELECT id FROM users WHERE email='a@x.co'")[0]["id"]
+    assert c.get_cookie(f"gf_new_{uid}") is None                     # nothing remembered for rubbish input
 
 
 def test_seen_is_idempotent_and_screen_name_is_normalised(rel):
     c = _user("a@x.co")
     for s in ("plans", "/plans", "Plans", "/plans/extra?x=1"):
         assert _seen(c, s).get_json()["changed"] is True
-    rows = _q("SELECT screen, seen_n FROM new_seen")
-    assert len(rows) == 1 and rows[0]["screen"] == "plans"
+    ck = [c.get_cookie(f"gf_new_{i}") for i in range(1, 50)]
+    assert [x.value for x in ck if x] == ["plans:3"]
 
 
 def test_seen_is_rate_limited(rel):
@@ -192,11 +193,13 @@ def test_seen_is_rate_limited(rel):
 
 
 # ── privacy ───────────────────────────────────────────────────────────────────────────────
-def test_export_and_delete_cover_the_new_table(rel):
-    c = _user("a@x.co"); _seen(c, "poultry")
+def test_export_and_delete_cover_the_old_table(rel):
+    """Rows written before v71 (per account) are still exported and deleted; new marks live in the browser."""
+    c = _user("a@x.co")
+    uid = _q("SELECT id FROM users WHERE email='a@x.co'")[0]["id"]
+    cn = A.get_db(); cn.execute("INSERT INTO new_seen (user_id, screen, seen_n) VALUES (?,?,?)", (uid, "poultry", 3)); cn.commit(); cn.close()
     data = json.loads(c.get("/account/export").get_data(as_text=True))
     assert data["new_tags_seen"] == [{"screen": "poultry", "seen_n": 3}]
-    uid = _q("SELECT id FROM users WHERE email='a@x.co'")[0]["id"]
     cn = A.get_db(); A.delete_user_data(cn, uid); cn.commit(); cn.close()
     assert _q("SELECT 1 FROM new_seen WHERE user_id=?", uid) == []
 

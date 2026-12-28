@@ -13,7 +13,7 @@ from calendar import month_abbr
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask import (Flask, render_template, request, redirect,
                    url_for, jsonify, flash, session, Response, abort,
-                   g, has_request_context, send_from_directory)
+                   g, has_request_context, send_from_directory, make_response)
 import i18n
 import vision
 import farm_tasks
@@ -1458,15 +1458,32 @@ def _csp_nonce():
         g.csp_nonce = secrets.token_urlsafe(16)
     return g.csp_nonce
 
+# "Seen" marks for the What's-new pop-up and the green New pills are kept PER DEVICE (a cookie in that browser), not per
+# account: opening them on the laptop must not hide them on the phone. The cookie holds only a release number (or screen
+# names with update numbers), nothing personal, and is named after the account so two people sharing a browser stay apart.
+DEVICE_COOKIE_DAYS = 400
+
+def set_device_cookie(resp, name, value):
+    resp.set_cookie(name, value, max_age=DEVICE_COOKIE_DAYS * 86400, path="/", httponly=True, samesite="Lax",
+                    secure=bool(app.config.get("SESSION_COOKIE_SECURE")))
+    return resp
+
+def device_seen_release(uid):
+    """The last update this browser has been shown for this account, or None (never, or an unknown value)."""
+    v = request.cookies.get(f"gf_wn_{uid}", "")
+    return v if v in changelog.VERSIONS else None
+
 def whats_new_for(user):
     """The "What's new" pop-up for this person: every update newer than the last one they saw (None = nothing to show).
     Demo visitors get no pop-up (they can still open the Updates page)."""
     if not user or user["role"] == "demo":
         return None
-    try:
-        seen = user["seen_release"]
-    except (IndexError, KeyError):
-        seen = None
+    seen = device_seen_release(user["id"])             # this device first ...
+    if seen is None:                                   # ... a device that has not shown it yet starts from the account's old marker
+        try:
+            seen = user["seen_release"]
+        except (IndexError, KeyError):
+            seen = None
     fresh = changelog.unseen_after(seen)
     if not fresh:
         return None
@@ -1510,26 +1527,22 @@ app.jinja_env.filters["nicedate_long"] = lambda iso: _fmt_date(iso, True)
 @app.route("/updates")
 def updates_page():
     """Everything done since the project started (public: it is the project's progress log) and what is planned."""
-    if "user_id" in session:                      # reading the whole list = caught up
-        conn = get_db()
-        conn.execute("UPDATE users SET seen_release=? WHERE id=?", (changelog.CURRENT, session["user_id"]))
-        conn.commit()
-        conn.close()
     tag_counts = {}
     for r in changelog.RELEASES:
         tag_counts[r["tag"]] = tag_counts.get(r["tag"], 0) + 1
-    return render_template("updates.html" if "user_id" in session else "updates_public.html",
-                           releases=changelog.RELEASES, future=changelog.FUTURE, tags=changelog.TAGS,
-                           tag_counts=tag_counts, first_date=changelog.RELEASES[0]["date"])
+    resp = make_response(render_template("updates.html" if "user_id" in session else "updates_public.html",
+                                         releases=changelog.RELEASES, future=changelog.FUTURE, tags=changelog.TAGS,
+                                         tag_counts=tag_counts, first_date=changelog.RELEASES[0]["date"]))
+    if "user_id" in session:                      # reading the whole list = caught up, on THIS device
+        set_device_cookie(resp, f"gf_wn_{session['user_id']}", changelog.CURRENT)
+    return resp
 
 @app.route("/api/updates/seen", methods=["POST"])
 @login_required
 def updates_seen():
-    conn = get_db()
-    conn.execute("UPDATE users SET seen_release=? WHERE id=?", (changelog.CURRENT, session["user_id"]))
-    conn.commit()
-    conn.close()
-    return jsonify({"ok": True, "current": changelog.CURRENT})
+    resp = jsonify({"ok": True, "current": changelog.CURRENT})
+    resp.headers["Cache-Control"] = "no-store"
+    return set_device_cookie(resp, f"gf_wn_{session['user_id']}", changelog.CURRENT)
 
 # ── Language layer: every page is authored in English, translated on the way out ──
 @app.after_request

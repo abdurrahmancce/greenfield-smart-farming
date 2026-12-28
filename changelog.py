@@ -270,6 +270,10 @@ _ENTRIES = [
        "The new GreenField logo is now the app icon, the browser tab icon, the menu logo, on the sign-in and home pages, "
        "in printed reports and in e-mails. If the app is installed on your phone, remove it and add it again to get the new icon.",
        screens=("dashboard", "profile")),
+    _r("2026-12-29", "fix", "What's new now shows on every device",
+       "The What's new pop-up and the green New tags are now remembered separately on each phone or computer. Closing the "
+       "pop-up on one device no longer hides it on your other devices. The installed-app icon link was also refreshed.",
+       screens=("dashboard",)),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

@@ -7,8 +7,8 @@ HOW IT WORKS
     screen is new:  sections=["plans:statement"]  (a section key is  <screen>:<name>).
     A screen key is the first part of its address: /poultry/5 -> "poultry", /farm-report -> "farm-report".
   * A pill shows while the entry is recent (FRESH_DAYS) and newer than the last time this person opened that screen.
-  * Opening the screen records "seen up to update N" for that person, so the pill never comes back after a reload,
-    on another phone, or after signing in again.
+  * Opening the screen records "seen up to update N" in a cookie of THAT browser (per device, not per account), so the
+    pill never comes back after a reload or after signing in again, while another phone still shows it until it is opened there.
   * An entry that is older than the person's account never makes a pill: it was not new to them.
 """
 from datetime import date
@@ -38,6 +38,31 @@ def known_screens(releases):
 
 def _day(value):
     return str(value or "")[:10]
+
+
+MAX_SEEN = 40
+
+
+def parse_seen(text):
+    """Cookie text 'poultry:57|plans:57' -> {'poultry': 57, 'plans': 57}. Anything odd is dropped; never raises."""
+    out = {}
+    for part in str(text or "")[:900].split("|"):
+        name, _, num = part.partition(":")
+        name = name.strip().lower()
+        if not name or len(name) > 40 or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in name):
+            continue
+        if not num.isdigit() or len(num) > 6:
+            continue
+        out[name] = int(num)
+        if len(out) >= MAX_SEEN:
+            break
+    return out
+
+
+def dump_seen(seen):
+    """{'poultry': 57} -> 'poultry:57' (sorted, at most MAX_SEEN screens)."""
+    items = sorted((str(k), int(v)) for k, v in seen.items())[:MAX_SEEN]
+    return "|".join(f"{k}:{v}" for k, v in items)
 
 
 def pending(releases, seen, today, signup_day="", fresh_days=FRESH_DAYS):

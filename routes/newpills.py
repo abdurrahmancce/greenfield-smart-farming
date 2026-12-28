@@ -2,8 +2,8 @@
 
   * new_pill('/poultry') / new_pill('plans:statement') in a template show a pill while it is new for this person.
   * Opening a screen that has something new makes the page call /api/new-seen once; that saves "seen up to
-    update N" for the screen, so the pill stays gone after a reload and on every device.
-SQL is written out in full.
+    update N" for the screen in a cookie of this browser, so the pill stays gone after a reload on THIS device and still
+    shows on a device where the screen has not been opened yet. No database row is written.
 """
 from datetime import date
 
@@ -14,7 +14,6 @@ bp = Blueprint("newpills", __name__)
 
 import app as _A
 from app import (  # noqa: E402
-    get_db,
     login_required,
     request,
     session,
@@ -34,12 +33,7 @@ def _state():
     try:
         user = _A.current_user() if session.get("user_id") else None
         if user:
-            conn = get_db()
-            try:
-                rows = conn.execute("SELECT screen, seen_n FROM new_seen WHERE user_id=?", (user["id"],)).fetchall()
-            finally:
-                conn.close()
-            seen = {r["screen"]: int(r["seen_n"]) for r in rows}
+            seen = nt.parse_seen(request.cookies.get(f"gf_new_{user['id']}", ""))
             st["screens"], st["sections"] = nt.pending(changelog.RELEASES, seen, date.today(), user["created_at"])
     except Exception:
         _A._log.warning("could not work out the New pills", exc_info=True)
@@ -80,14 +74,10 @@ def new_seen():
     screen = nt.screen_of(data.get("screen")) if isinstance(data, dict) else ""
     if not screen or screen not in nt.known_screens(changelog.RELEASES):
         return jsonify({"ok": True, "changed": False})            # nothing is tagged there: store nothing
-    conn = get_db()
-    conn.execute(
-        "INSERT INTO new_seen (user_id, screen, seen_n) VALUES (?,?,?) "
-        "ON CONFLICT (user_id, screen) DO UPDATE SET seen_n=excluded.seen_n",
-        (uid, screen, len(changelog.RELEASES)),
-    )
-    conn.commit()
-    conn.close()
+    known = nt.known_screens(changelog.RELEASES)
+    cookie = f"gf_new_{uid}"
+    seen = {k: v for k, v in nt.parse_seen(request.cookies.get(cookie, "")).items() if k in known}
+    seen[screen] = len(changelog.RELEASES)
     resp = jsonify({"ok": True, "changed": True})
     resp.headers["Cache-Control"] = "no-store"
-    return resp
+    return _A.set_device_cookie(resp, cookie, nt.dump_seen(seen))

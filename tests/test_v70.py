@@ -17,7 +17,7 @@ def _read(p):
 
 def test_manifest_icons_exist_with_the_stated_size():
     for ic in json.loads(_read("static/manifest.json"))["icons"]:
-        path = ic["src"].lstrip("/"); assert os.path.exists(path), path
+        path = ic["src"].split("?")[0].lstrip("/"); assert os.path.exists(path), path
         w, h = (int(x) for x in ic["sizes"].split("x")); assert Image.open(path).size == (w, h), path
 
 
