@@ -35,6 +35,7 @@
     </div>
     <div class="fs-sub">{% if c.current %}{{ T('You are in this section now.', 'আপনি এখন এই সেকশনে আছেন।') }}{% endif %}</div>
     <a class="btn btn-primary" href="{{ url_for('farm_sections.switch', key=c.key) }}" style="text-align:center">{{ T('Open section', 'সেকশন খুলুন') }}</a>
+    <a class="btn btn-secondary" href="{{ url_for('farm_sections.switch', key=c.key, new=1) }}" style="text-align:center"><i class="fas fa-plus"></i> {{ T('New farm', 'নতুন খামার') if c.key == 'crop' else (T('New batch', 'নতুন ব্যাচ') if c.key in ('chicken','duck') else T('New group', 'নতুন দল')) }}</a>
   </div>
   {% endfor %}
   <div class="fs-card fs-add">

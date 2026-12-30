@@ -295,6 +295,7 @@ def migrate_db(conn):
         ("plan_requests", "pay_ref",    "TEXT DEFAULT ''"),   # transaction ID they typed; one ID can only ever be used once
         ("plan_requests", "pay_amount", "REAL DEFAULT 0"),
         ("plan_requests", "pay_from4",  "TEXT DEFAULT ''"),   # last 4 digits of the sending number
+        ("plan_requests", "section",    "TEXT DEFAULT ''"),   # which farm section the Pro request is for ('' = asked before sections existed)
     ]
     have = set()
     if USE_POSTGRES:
@@ -472,6 +473,13 @@ def init_db():
             note       TEXT    DEFAULT '',
             status     TEXT    NOT NULL DEFAULT 'open',
             created_at TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS section_plans (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            section    TEXT    NOT NULL,
+            plan_until TEXT    DEFAULT '',
+            UNIQUE (user_id, section)
         );
         CREATE TABLE IF NOT EXISTS poultry_batches (
             id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1324,7 +1332,7 @@ def delete_user_data(conn, uid):
               "sensor_readings", "sensor_devices", "forecast_inputs", "login_events", "usage_daily",
               "poultry_logs", "poultry_health", "poultry_money", "poultry_weights", "poultry_batches",
               "livestock_logs", "livestock_health", "livestock_money", "livestock_weights", "livestock_groups",
-              "quota_daily", "plan_requests", "notifications", "new_seen", "saved_plans"):
+              "quota_daily", "plan_requests", "section_plans", "notifications", "new_seen", "saved_plans"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
         conn.execute("DELETE FROM activity_log WHERE detail LIKE ?", ("%" + u["email"] + "%",))
@@ -3608,7 +3616,7 @@ def _run_bg(fn, *args):
 _run_bg_real = _run_bg                      # tests swap _run_bg for a synchronous version; this stays the real one
 
 
-def send_pro_on_email(uid, to_email, name, until):
+def send_pro_on_email(uid, to_email, name, until, section_name=""):
     """Tell a person their Pro plan was switched on, so they learn it even when the app is closed. Fixed subject; only the
     name (escaped) and the end date appear. One mail per person per hour at most, nothing for demo or unconfirmed addresses."""
     if not to_email or throttle_blocked("proon:%s" % uid, 1, 3600):
@@ -3616,8 +3624,10 @@ def send_pro_on_email(uid, to_email, name, until):
     throttle_hit("proon:%s" % uid)
     until = " ".join(str(until or "").split())[:10]
     link = (APP_BASE_URL or "").rstrip("/") + "/plans"
-    lead = ("Your Pro plan is now on" + (f" and runs until {until}" if until else "") + ". "
-            "You can now do more AI photo checks each day and keep more poultry batches open. Nothing you saved before has changed.")
+    section_name = " ".join(str(section_name or "").split())[:40]
+    lead = ("Your Pro plan" + (f" for the {section_name} section" if section_name else "") + " is now on"
+            + (f" and runs until {until}" if until else "") + ". "
+            "It raises the limits of that part of the app. Nothing you saved before has changed.")
     text_body = f"Hi {name},\n\n{lead}\n\nSee your plan:\n{link}\n\nIf you did not ask for Pro, you can ignore this e-mail.\n\n- GreenField Smart Farming\n"
     html_body = _mail_page(name, "Your Pro plan is on", lead, "See my plan", link,
                            "If you did not ask for Pro, you can ignore this e-mail.")
@@ -3658,14 +3668,38 @@ def is_admin(user):
 import plans as _plans
 
 def plan_info(conn, uid, admin=False):
-    """What this person's plan allows today, and how much of the daily AI-photo allowance is already used."""
+    """What this person's plans allow today. There is one Pro plan per farm section (crop, chicken, duck, cattle, goat), plus
+    the older all-sections Pro (users.plan), which counts for every section.
+      sec[key]  = {"pro": bool, "until": "YYYY-MM-DD" or "", "all": True when it comes from the all-sections plan}
+      pro       = Pro in ANY section (what the financial statement needs); crop_pro = Pro in the crop section
+      limits    = the crop section's limits (AI photo checks per day, saved plans); batch / group limits are per section:
+                  use unit_limit(info, section)."""
     today = realdata.bd_today().isoformat()
     u = conn.execute("SELECT plan, plan_until FROM users WHERE id=?", (uid,)).fetchone()
-    pro = bool(admin) or _plans.pro_active(u["plan"] if u else "", u["plan_until"] if u else "", today)
-    lim = _plans.limits_for(pro)
+    legacy = _plans.pro_active(u["plan"] if u else "", u["plan_until"] if u else "", today)
+    legacy_until = ((u["plan_until"] if u else "") or "") if legacy else ""
+    rows = {r["section"]: (r["plan_until"] or "") for r in
+            conn.execute("SELECT section, plan_until FROM section_plans WHERE user_id=?", (uid,)).fetchall()}
+    sec = {}
+    for k in _plans.SECTIONS:
+        own = k in rows and _plans.pro_active("pro", rows[k], today)
+        if own and legacy:                       # both are running: the later end counts, and "no end date" beats any date
+            until = "" if (not rows[k] or not legacy_until) else max(rows[k], legacy_until)
+        else:
+            until = rows[k] if own else legacy_until
+        sec[k] = {"pro": bool(admin) or own or legacy, "until": until, "all": bool(legacy and not own)}
+    crop_pro = sec["crop"]["pro"]
+    lim = _plans.limits_for(crop_pro)
     used = quota_used(conn, uid, "scan", today)
-    return {"pro": pro, "admin": bool(admin), "until": (u["plan_until"] if u else "") or "", "limits": lim, "today": today,
-            "scans_used": used, "scans_left": max(lim["scans_per_day"] - used, 0)}
+    any_pro = any(v["pro"] for v in sec.values())
+    return {"pro": any_pro, "crop_pro": crop_pro, "sec": sec, "admin": bool(admin),
+            "until": legacy_until or next((v["until"] for v in sec.values() if v["pro"] and v["until"]), ""),
+            "limits": lim, "today": today, "scans_used": used, "scans_left": max(lim["scans_per_day"] - used, 0)}
+
+
+def unit_limit(info, section):
+    """Open batches / groups the person may keep in ONE section (None for the crop section)."""
+    return _plans.unit_limit(info["sec"][section]["pro"], section)
 
 def quota_used(conn, uid, kind, day):
     r = conn.execute("SELECT n FROM quota_daily WHERE user_id=? AND day=? AND kind=?", (uid, day, kind)).fetchone()
@@ -3962,9 +3996,9 @@ def api_disease_image():
         bn = session.get("lang") == "bn"
         lim = plan["limits"]["scans_per_day"]
         msg = ("আজকের %d টি AI ছবি-পরীক্ষা শেষ (%s প্ল্যান)। বাংলাদেশ সময় মধ্যরাতে আবার পাবেন। নিচের লক্ষণ-পরীক্ষা বিনামূল্যে চলবে। বেশি দরকার হলে Plans পাতা দেখুন।"
-               % (lim, "Pro" if plan["pro"] else "Free")) if bn else \
+               % (lim, "Pro" if plan["crop_pro"] else "Free")) if bn else \
               ("You have used all %d AI photo checks for today (%s plan). It resets at midnight, Bangladesh time. The symptom checker below is still free. See the Plans page if you need more."
-               % (lim, "Pro" if plan["pro"] else "Free"))
+               % (lim, "Pro" if plan["crop_pro"] else "Free"))
         return jsonify({"error": msg, "limit_reached": True}), 429
     data = [f.read(vision.MAX_BYTES + 1) for f in files]
     photo_key = hashlib.sha256("".join(sorted(hashlib.sha256(d).hexdigest() for d in data)).encode()).hexdigest()
@@ -4294,7 +4328,8 @@ def export_my_data():
         "livestock_costs_and_sales": rows("SELECT * FROM livestock_money WHERE user_id=?"),
         "livestock_health": rows("SELECT * FROM livestock_health WHERE user_id=?"),
         "livestock_weights": rows("SELECT * FROM livestock_weights WHERE user_id=?"),
-        "plan_requests": rows("SELECT id, note, status, created_at FROM plan_requests WHERE user_id=?"),
+        "plan_requests": rows("SELECT id, note, status, section, created_at FROM plan_requests WHERE user_id=?"),
+        "section_plans": rows("SELECT section, plan_until FROM section_plans WHERE user_id=?"),
         "notifications": rows("SELECT kind, detail, is_read, created_at FROM notifications WHERE user_id=?"),
         "new_tags_seen": rows("SELECT screen, seen_n FROM new_seen WHERE user_id=?"),
         "saved_plans": rows("SELECT name, crop, query, area, revenue, cost, profit_low, profit_typ, profit_high, created_at FROM saved_plans WHERE user_id=?"),

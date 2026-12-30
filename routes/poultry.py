@@ -23,6 +23,7 @@ from app import (  # noqa: E402
     render_template,
     request,
     session,
+    unit_limit,
     to_float,
     to_int,
     url_for,
@@ -195,12 +196,15 @@ def add_batch():
         flash(_t("You have reached the limit of 100 batches. Delete an old one first.",
                  "১০০টা ব্যাচের সীমায় পৌঁছেছেন। আগে একটা পুরনো ব্যাচ মুছুন।"), "error")
         return redirect(url_for("poultry.poultry_page"))
-    open_n = conn.execute("SELECT COUNT(*) FROM poultry_batches WHERE user_id=? AND status='open'", (uid,)).fetchone()[0]
-    allowed = plan_info(conn, uid, is_admin(current_user()))["limits"]["poultry_batches"]
+    own = fs.section_of_poultry(kind)             # Free and Pro are per section: chicken and duck count separately
+    open_kinds = [r["kind"] for r in conn.execute("SELECT kind FROM poultry_batches WHERE user_id=? AND status='open'", (uid,)).fetchall()]
+    open_n = sum(1 for k in open_kinds if fs.section_of_poultry(k) == own)
+    allowed = unit_limit(plan_info(conn, uid, is_admin(current_user())), own)
     if open_n >= allowed:                         # only NEW batches are stopped; nothing already saved is touched
         conn.close()
-        flash(_t("The Free plan allows %d open batches. Close a finished batch, or see the Plans page for Pro." % allowed,
-                 "ফ্রি প্ল্যানে একসাথে %d টি চালু ব্যাচ রাখা যায়। শেষ হওয়া ব্যাচ বন্ধ করুন, অথবা Pro-র জন্য Plans পাতা দেখুন।" % allowed), "error")
+        sname = fs.name(own, False)
+        flash(_t("The Free plan of the %s section allows %d open batches. Close a finished batch, or see the Plans page for Pro." % (sname, allowed),
+                 "%s সেকশনের ফ্রি প্ল্যানে একসাথে %d টি চালু ব্যাচ রাখা যায়। শেষ হওয়া ব্যাচ বন্ধ করুন, অথবা Pro-র জন্য Plans পাতা দেখুন।" % (fs.name(own, True), allowed)), "error")
         return redirect(url_for("poultry.poultry_page"))
     conn.execute("INSERT INTO poultry_batches (user_id,name,kind,start_date,initial_count,chick_cost,notes) VALUES (?,?,?,?,?,?,?)",
                  (uid, name, kind, start, count, price, clip(f.get("notes"), 300)))

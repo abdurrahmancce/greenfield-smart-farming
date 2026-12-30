@@ -28,6 +28,17 @@
 .bn-row a{color:inherit;text-decoration:none;display:contents}
 .pay-box{background:var(--bg);border:1px dashed var(--border);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:14px;line-height:1.6;white-space:pre-line}
 .pay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.sp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;margin-bottom:18px}
+.sp-card{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.sp-card.pro{border-color:var(--p-light,#43A047);box-shadow:0 0 0 1px var(--p-light,#43A047) inset}
+.sp-head{display:flex;align-items:center;gap:10px}
+.sp-head h3{margin:0;font-size:16px;flex:1}
+.sp-ic{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(67,160,71,.14)}
+.sp-st{font-size:11.5px;font-weight:800;padding:3px 10px;border-radius:999px;border:1px solid var(--border);white-space:nowrap}
+.sp-st.on{background:rgba(67,160,71,.16);border-color:#43A047}
+.sp-line{font-size:13.5px;display:flex;justify-content:space-between;gap:8px}
+.sp-line span:last-child{color:var(--muted);font-size:12.5px;text-align:right}
+.sp-act{margin-top:auto;padding-top:6px}
 </style>
 {% endblock %}
 
@@ -36,110 +47,86 @@
 <div data-live="plans-top">
 {% for n in notices %}{% if n.kind == 'pro_on' %}
 <div role="status" style="background:rgba(67,160,71,.14);border:1px solid #43A047;border-radius:12px;padding:12px 16px;margin-bottom:14px;font-size:14.5px">
-  🎉 <strong>{{ T('Your Pro plan was switched on', 'আপনার Pro প্ল্যান চালু হয়েছে') }}</strong>{% if n.detail %} {{ T('and runs until', 'এবং চালু থাকবে') }} <strong>{{ n.detail }}</strong>{% endif %}. {{ T('Thank you for using GreenField.', 'গ্রিনফিল্ড ব্যবহার করার জন্য ধন্যবাদ।') }}
+  🎉 <strong>{{ T('Your Pro plan was switched on', 'আপনার Pro প্ল্যান চালু হয়েছে') }}{% if n.section %} ({{ n.name_bn if is_bn else n.name_en }}){% endif %}</strong>{% if n.until %} {{ T('and runs until', 'এবং চালু থাকবে') }} <strong>{{ n.until }}</strong>{% endif %}.
 </div>{% endif %}{% endfor %}
-<div class="pn-grid">
-  <div class="pn-card {{ 'pro' if info.pro }}">
-    <span class="pn-tag">{{ T('Your plan', 'আপনার প্ল্যান') }}</span>
-    <div class="pn-big">{% if info.admin %}Pro ({{ T('owner', 'মালিক') }}){% elif info.pro %}Pro{% else %}Free{% endif %}</div>
-    {% if info.pro and not info.admin %}<div style="font-size:14px">{{ T('Runs until', 'চালু থাকবে') }} <strong>{{ info.until if info.until else T('until the team switches it off', 'যতদিন না আমরা বন্ধ করি') }}</strong></div>{% endif %}
-    <div style="font-size:14px;margin-top:8px">{{ T('AI photo checks today', 'আজকের AI ছবি-পরীক্ষা') }}: <strong>{{ info.scans_used }} / {{ lim.scans_per_day }}</strong></div>
-    <div class="pn-use"><i style="width:{{ [100, (info.scans_used * 100 // lim.scans_per_day) if lim.scans_per_day else 100]|min }}%"></i></div>
-    <div class="pn-note">{{ T('The allowance resets at midnight, Bangladesh time. The symptom checker (typed symptoms) has no limit.', 'বাংলাদেশ সময় মধ্যরাতে সীমা নতুন হয়। লিখে লক্ষণ-পরীক্ষা অসীম, কোনো সীমা নেই।') }}</div>
-  </div>
 
-  <div class="pn-card">
-    {% if info.pro and not info.admin %}
-    <span class="pn-tag">{{ T('Renewing', 'নবায়ন') }}</span>
-    <ul>
-      <li>{{ T('Your Pro plan is on. Nothing to do until the end date.', 'আপনার Pro চালু আছে। শেষ তারিখের আগে কিছু করার নেই।') }}</li>
-      <li>{{ T('To keep it going, contact the team before it ends and agree the new days.', 'চালু রাখতে শেষ হওয়ার আগে টিমের সাথে যোগাযোগ করে নতুন দিন ঠিক করুন।') }}</li>
-    </ul>
+<div class="pn-note" style="margin:0 0 12px">{{ T('Every farm section has its own plan. Pro in one section does not change the others.', 'প্রতিটি খামার-সেকশনের নিজস্ব প্ল্যান আছে। এক সেকশনে Pro নিলে অন্য সেকশন বদলায় না।') }}
+  {% if info.admin %}<strong>({{ T('You are the owner: everything is Pro.', 'আপনি মালিক: সব Pro।') }})</strong>{% endif %}</div>
+<div class="sp-grid">
+{% for c in cards %}
+  <div class="sp-card {{ 'pro' if c.pro }}">
+    <div class="sp-head"><span class="sp-ic"><i class="fas {{ c.icon }}"></i></span>
+      <h3>{{ c.name_bn if is_bn else c.name_en }}</h3>
+      <span class="sp-st {{ 'on' if c.pro }}">{% if c.pro %}Pro{% if c.all %} · {{ T('all sections', 'সব সেকশন') }}{% endif %}{% else %}Free{% endif %}</span></div>
+    {% if c.pro and not info.admin %}<div style="font-size:13px">{{ T('Runs until', 'চালু থাকবে') }} <strong>{{ c.until if c.until else T('until switched off', 'যতদিন না বন্ধ করা হয়') }}</strong></div>{% endif %}
+    {% if c.kind == 'crop' %}
+      <div class="sp-line"><span>{{ T('AI photo checks today', 'আজকের AI ছবি-পরীক্ষা') }}</span><span><strong>{{ c.used }} / {{ c.limit_now }}</strong></span></div>
+      <div class="pn-use"><i style="width:{{ [100, (c.used * 100 // c.limit_now) if c.limit_now else 100]|min }}%"></i></div>
+      <div class="sp-line"><span>{{ T('Saved plans', 'সংরক্ষিত পরিকল্পনা') }}</span><span><strong>{{ c.saved_used }} / {{ c.saved_now }}</strong></span></div>
+      <div class="sp-line"><span>{{ T('Free / Pro photo checks a day', 'Free / Pro ছবি-পরীক্ষা প্রতিদিন') }}</span><span>{{ c.limit_free }} / {{ c.limit_pro }}</span></div>
+      <div class="sp-line"><span>{{ T('Free / Pro saved plans', 'Free / Pro সংরক্ষিত পরিকল্পনা') }}</span><span>{{ c.saved_free }} / {{ c.saved_pro }}</span></div>
+      <div class="sp-line"><span>{{ T('Compare saved plans', 'পরিকল্পনা তুলনা') }}</span><span>{{ '✓' if c.pro else '🔒 Pro' }}</span></div>
     {% else %}
-    <span class="pn-tag">{{ T('How Pro is switched on', 'Pro কীভাবে চালু হয়') }}</span>
-    <ul>
-      <li>{{ T('Press "I want Pro" below.', 'নিচে "আমি Pro চাই" চাপুন।') }}</li>
-      <li>{{ T('We contact you on this account\'s e-mail and agree the details.', 'আমরা এই অ্যাকাউন্টের ইমেইলে যোগাযোগ করে বিস্তারিত ঠিক করব।') }}</li>
-      <li>{{ T('Then Pro is switched on for the agreed days.', 'তারপর ঠিক করা দিনের জন্য Pro চালু হবে।') }}</li>
-    </ul>
+      <div class="sp-line"><span>{{ T('Open batches', 'চালু ব্যাচ') if c.kind == 'batches' else T('Open groups', 'চালু দল') }}</span><span><strong>{{ c.used }} / {{ c.limit_now }}</strong></span></div>
+      <div class="pn-use"><i style="width:{{ [100, (c.used * 100 // c.limit_now) if c.limit_now else 100]|min }}%"></i></div>
+      <div class="sp-line"><span>{{ T('Free / Pro', 'Free / Pro') }}</span><span>{{ c.limit_free }} / {{ c.limit_pro }} {{ T('open at the same time', 'একসাথে চালু') }}</span></div>
     {% endif %}
-    <div class="pn-note"><strong>{{ T('Price', 'দাম') }}:</strong> {{ price_text if price_text else T('not set yet; it is agreed when you ask.', 'এখনো ঠিক হয়নি; আপনি চাইলে আলোচনা করে ঠিক হবে।') }}
-      {% if contact_text %}<br><strong>{{ T('Contact', 'যোগাযোগ') }}:</strong> {{ contact_text }}{% endif %}</div>
-  </div>
-</div>
-</div>
-
-<div class="card" style="margin-bottom:18px" data-live="plans-benefits">
-  <div class="card-header"><h3 class="card-title"><i class="fas fa-gift"></i> {{ T('What your plan gives you', 'আপনার প্ল্যানে যা পাচ্ছেন') }}</h3></div>
-  <div class="card-body">
-    {% set meta = {
-      'scans':     ('fa-microscope', T('AI photo disease checks today', 'আজকের AI ছবি-পরীক্ষা'), T('Resets at midnight, Bangladesh time', 'বাংলাদেশ সময় মধ্যরাতে নতুন হয়')),
-      'batches':   ('fa-egg', T('Open poultry batches', 'চালু হাঁস-মুরগির ব্যাচ'), T('Close a batch to free a place', 'ব্যাচ বন্ধ করলে জায়গা খালি হয়')),
-      'groups':    ('fa-cow', T('Open cattle & goat groups', 'চালু গরু-ছাগলের দল'), T('Close a group to free a place', 'দল বন্ধ করলে জায়গা খালি হয়')),
-      'saved':     ('fa-floppy-disk', T('Saved plans (Plan before planting)', 'সংরক্ষিত পরিকল্পনা (চাষের আগে হিসাব)'), T('Keep each what-if and open it again later', 'প্রতিটি হিসাব রেখে পরে আবার খুলুন')),
-      'compare':   ('fa-table-columns', T('Compare saved plans side by side', 'সংরক্ষিত পরিকল্পনা পাশাপাশি তুলনা'), T('See which crop plan earns most for your own numbers', 'আপনার নিজের সংখ্যায় কোন ফসলে বেশি আয় তা দেখুন')),
-      'statement': ('fa-file-invoice-dollar', T('Financial statement', 'আর্থিক বিবরণী'), T('Crops, poultry and cattle & goats together, by month; print, PDF, CSV', 'ফসল, হাঁস-মুরগি ও গরু-ছাগল একসাথে, মাস অনুযায়ী; প্রিন্ট, PDF, CSV'))} %}
-    {% for b in benefits %}{% set m = meta[b.key] %}{% set locked = b.pro_only and not info.pro %}
-    <div class="bn-row {{ 'bn-lock' if locked }}">
-      <div class="bn-ic"><i class="fas {{ m[0] }}"></i></div>
-      <div class="bn-main"><b>{{ m[1] }}{% if b.pro_only %}<span class="bn-pill">Pro</span>{% endif %}</b><span>{{ m[2] }}</span></div>
-      {% if locked %}<div class="bn-val">🔒</div>
-      {% elif b.limit is not none %}<div class="bn-val">{{ b.used }} / {{ b.limit }}</div>
-      {% else %}<div class="bn-val">✓</div>{% endif %}
-      {% if not locked %}<a class="btn btn-secondary" style="padding:5px 12px;font-size:12.5px;display:inline-block" href="{{ b.href }}">{{ T('Open', 'খুলুন') }}</a>{% endif %}
+    <div class="sp-act">
+      {% if c.pro %}
+        <a class="btn btn-secondary" style="padding:6px 14px;font-size:13px" href="{{ url_for('farm_sections.switch', key=c.key) if c.enabled else c.home }}">{{ T('Open section', 'সেকশন খুলুন') }}</a>
+      {% elif c.req %}
+        <div style="font-size:13px">✅ {{ T('Request waiting', 'অনুরোধ জমা আছে') }} ({{ c.req.created_at[:10] }})</div>
+      {% else %}
+        <form method="POST" action="{{ url_for('plans.plans_request') }}">
+          <input type="hidden" name="section" value="{{ c.key }}">
+          <button class="btn btn-primary" type="submit" style="padding:6px 14px;font-size:13px"><i class="fas fa-crown"></i> {{ T('I want Pro for this section', 'এই সেকশনের জন্য Pro চাই') }}</button>
+          {% if prices[c.key] %}<div class="pn-note" style="margin:6px 0 0"><strong>{{ T('Price', 'দাম') }}:</strong> {{ prices[c.key] }}</div>{% endif %}
+        </form>
+      {% endif %}
     </div>
-    {% endfor %}
-    {% if not info.pro %}<div class="pn-note">{{ T('Locked items open as soon as the team switches Pro on for you; this page updates by itself.', 'টিম Pro চালু করলেই তালা-দেওয়া সুবিধাগুলো খুলে যায়; এই পাতা নিজে থেকেই বদলায়।') }}</div>{% endif %}
   </div>
+{% endfor %}
+</div>
+<div class="pn-note"><strong>{{ T('Price', 'দাম') }}:</strong> {{ price_text if price_text else T('not set yet; it is agreed when you ask.', 'এখনো ঠিক হয়নি; আপনি চাইলে আলোচনা করে ঠিক হবে।') }}
+  {% if contact_text %}<br><strong>{{ T('Contact', 'যোগাযোগ') }}:</strong> {{ contact_text }}{% endif %}
+  <br>{{ T('How it works: use the Pro button on a section card; we contact you on this account\'s e-mail, agree the details outside the app, then switch Pro on for the agreed days.', 'কীভাবে হয়: সেকশনের কার্ডের Pro বাটন চাপুন; আমরা এই অ্যাকাউন্টের ইমেইলে যোগাযোগ করে অ্যাপের বাইরে বিস্তারিত ঠিক করব, তারপর ঠিক করা দিনের জন্য Pro চালু হবে।') }}</div>
 </div>
 
-<div class="card" style="margin-bottom:18px">
-  <div class="card-header"><h3 class="card-title"><i class="fas fa-scale-balanced"></i> {{ T('Free and Pro side by side', 'Free ও Pro পাশাপাশি') }}</h3></div>
-  <div class="card-body" style="overflow-x:auto">
-    <table class="pn-table"><thead><tr><th></th><th>Free</th><th>Pro</th></tr></thead><tbody>
-      <tr><td>{{ T('AI photo disease checks per day', 'দিনে AI ছবি দিয়ে রোগ-পরীক্ষা') }}</td><td>{{ free.scans_per_day }}</td><td>{{ pro.scans_per_day }}</td></tr>
-      <tr><td>{{ T('Open poultry batches at the same time', 'একসাথে চালু হাঁস-মুরগির ব্যাচ') }}</td><td>{{ free.poultry_batches }}</td><td>{{ pro.poultry_batches }}</td></tr>
-      <tr><td>{{ T('Open cattle & goat groups at the same time', 'একসাথে চালু গরু-ছাগলের দল') }}</td><td>{{ free.livestock_groups }}</td><td>{{ pro.livestock_groups }}</td></tr>
-      <tr><td>{{ T('Saved plans in Plan before planting', 'চাষের আগে হিসাবে সংরক্ষিত পরিকল্পনা') }}</td><td>{{ free.saved_plans }}</td><td>{{ pro.saved_plans }}</td></tr>
-      <tr><td>{{ T('Compare saved plans side by side', 'সংরক্ষিত পরিকল্পনা পাশাপাশি তুলনা') }}</td><td>—</td><td>✓</td></tr>
-      <tr><td>{{ T('Financial statement: crops, poultry and cattle & goats together, by month, with print/PDF and CSV', 'আর্থিক বিবরণী: ফসল, হাঁস-মুরগি ও গরু-ছাগল একসাথে, মাস ধরে, প্রিন্ট/PDF ও CSV সহ') }}{{ new_pill('plans:statement') }}</td><td>—</td><td>✓</td></tr>
-      <tr><td>{{ T('Farms, notes, irrigation, income & expenses, weather, fertilizer calculator, symptom checker, poultry records, CSV and printable farm and poultry reports', 'খামার, নোট, সেচ, আয়-ব্যয়, আবহাওয়া, সার ক্যালকুলেটর, লক্ষণ-পরীক্ষা, হাঁস-মুরগির রেকর্ড, CSV ও প্রিন্টযোগ্য রিপোর্ট') }}</td><td>✓</td><td>✓</td></tr>
-      <tr><td>{{ T('Your data stays yours and can be downloaded or deleted any time', 'আপনার ডেটা আপনারই; যেকোনো সময় ডাউনলোড বা মুছে ফেলা যায়') }}</td><td>✓</td><td>✓</td></tr>
-    </tbody></table>
-    <div class="pn-note">{{ T('Free keeps working. When a Pro plan ends nothing is deleted: the limits only stop NEW photo checks, NEW poultry batches and NEW cattle & goat groups beyond the Free amount.', 'Free সবসময় চলবে। Pro শেষ হলে কিছু মুছে যায় না: সীমা শুধু Free-র বেশি নতুন ছবি-পরীক্ষা, নতুন ব্যাচ ও নতুন গরু-ছাগলের দল আটকায়।') }}</div>
-    <label class="pn-note" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="gfSoundToggle" checked> {{ T('Alert sound (a short chime when Pro is switched on for you). Stays on this device.', 'সতর্কতার শব্দ (Pro চালু হলে ছোট একটা শব্দ)। শুধু এই ডিভাইসে থাকে।') }}{{ new_pill('plans:sound') }}</label>
-    <div class="pn-note">{{ T('The AI photo check is an aid, not a diagnosis. Its certainty level is the AI\'s own estimate. Ask your upazila agriculture officer before spraying.', 'AI ছবি-পরীক্ষা সহায়ক মাত্র, চূড়ান্ত রোগ নির্ণয় নয়। নিশ্চয়তার মাত্রা AI-র নিজের অনুমান। স্প্রে করার আগে উপজেলা কৃষি অফিসারের সাথে কথা বলুন।') }}</div>
-  </div>
-</div>
-
-<div data-live="plans-req">{% if not info.pro %}
-<div class="card">
-  <div class="card-header"><h3 class="card-title"><i class="fas fa-paper-plane"></i> {{ T('I want Pro', 'আমি Pro চাই') }}</h3></div>
+<div class="card" style="margin:18px 0" data-live="plans-benefits">
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-gift"></i> {{ T('What is included', 'কী কী আছে') }}</h3></div>
   <div class="card-body">
-    {% if req and req.status == 'open' %}
-      <p style="margin:0">✅ {{ T('Your request is waiting (sent on', 'আপনার অনুরোধ জমা আছে (পাঠানো হয়েছে') }} {{ req.created_at[:10] }}). {{ T('We will contact you on the e-mail of this account.', 'এই অ্যাকাউন্টের ইমেইলে যোগাযোগ করা হবে।') }}</p>
-    {% else %}
-      <form method="POST" action="{{ url_for('plans.plans_request') }}">
-        <div class="form-group"><label class="form-label">{{ T('Anything we should know? (optional)', 'আমাদের কিছু জানানোর আছে? (ঐচ্ছিক)') }}</label>
-          <input class="form-control" name="note" maxlength="300" placeholder="{{ T('e.g. I run 4 poultry sheds', 'যেমন: আমার ৪টা মুরগির শেড') }}"></div>
-        <button class="btn btn-primary" type="submit"><i class="fas fa-check"></i> {{ T('Send request', 'অনুরোধ পাঠান') }}</button>
-      </form>
-      <div class="pn-note">{{ T('Only your name and the e-mail of this account are shared with the team, plus the note above. No payment is taken in the app.', 'টিমের কাছে শুধু আপনার নাম, এই অ্যাকাউন্টের ইমেইল ও উপরের নোট যায়। অ্যাপে কোনো টাকা নেওয়া হয় না।') }}</div>
-    {% endif %}
+    <div class="bn-row {{ 'bn-lock' if not info.pro }}">
+      <div class="bn-ic"><i class="fas fa-file-invoice-dollar"></i></div>
+      <div class="bn-main"><b>{{ T('Financial statement', 'আর্থিক বিবরণী') }}{{ new_pill('plans:statement') }}<span class="bn-pill">Pro</span></b><span>{{ T('Crops, poultry and cattle & goats together, by month; print, PDF, CSV. Included with Pro in any section.', 'ফসল, হাঁস-মুরগি ও গরু-ছাগল একসাথে, মাস অনুযায়ী; প্রিন্ট, PDF, CSV। যেকোনো সেকশনের Pro-তে আছে।') }}</span></div>
+      {% if info.pro %}<div class="bn-val">✓</div><a class="btn btn-secondary" style="padding:5px 12px;font-size:12.5px;display:inline-block" href="{{ url_for('statement.statement_page') }}">{{ T('Open', 'খুলুন') }}</a>{% else %}<div class="bn-val">🔒</div>{% endif %}
+    </div>
+    <div class="bn-row">
+      <div class="bn-ic"><i class="fas fa-shield-halved"></i></div>
+      <div class="bn-main"><b>{{ T('Free keeps working', 'Free সবসময় চলবে') }}</b><span>{{ T('Farms, notes, irrigation, income & expenses, weather, fertilizer calculator, symptom checker, poultry and cattle & goat records, CSV and printable reports. Your data stays yours and can be downloaded or deleted any time.', 'খামার, নোট, সেচ, আয়-ব্যয়, আবহাওয়া, সার হিসাব, লক্ষণ-পরীক্ষা, হাঁস-মুরগি ও গরু-ছাগলের রেকর্ড, CSV ও প্রিন্ট রিপোর্ট। আপনার ডেটা আপনারই; যেকোনো সময় ডাউনলোড বা মুছে ফেলা যায়।') }}</span></div>
+      <div class="bn-val">✓</div>
+    </div>
+    <div class="pn-note">{{ T('When a Pro plan ends nothing is deleted: the limits only stop NEW items beyond the Free amount in that section.', 'Pro শেষ হলে কিছু মোছা হয় না: সীমা শুধু ওই সেকশনে Free-র বেশি নতুন জিনিস আটকায়।') }}</div>
+    <label class="pn-note" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="gfSoundToggle" checked> {{ T('Alert sound (a short chime when Pro is switched on for you). Stays on this device.', 'সতর্কতার শব্দ (আপনার জন্য Pro চালু হলে ছোট একটা সুর)। শুধু এই ডিভাইসে থাকে।') }}</label>
+    <div class="pn-note">{{ T('The AI photo check is an aid, not a diagnosis. Its certainty level is the AI\'s own estimate. Ask your upazila agriculture officer before spraying.', 'AI ছবি-পরীক্ষা সহায়ক মাত্র, চূড়ান্ত রোগনির্ণয় নয়। নিশ্চয়তার মাত্রা AI-র নিজের আন্দাজ। স্প্রে করার আগে উপজেলা কৃষি অফিসারকে জিজ্ঞেস করুন।') }}</div>
   </div>
 </div>
-{% endif %}
+
+<div data-live="plans-req">
 {% if pay_info %}
 <div class="card" style="margin-top:18px">
-  <div class="card-header"><h3 class="card-title"><i class="fas fa-wallet"></i> {{ T('Paid already? Tell us how', 'টাকা দিয়েছেন? জানিয়ে দিন') if not info.pro else T('Renew Pro', 'Pro নবায়ন') }}</h3></div>
+  <div class="card-header"><h3 class="card-title"><i class="fas fa-wallet"></i> {{ T('Paid already? Tell us how', 'টাকা দিয়েছেন? জানিয়ে দিন') }}</h3></div>
   <div class="card-body">
     <div class="pay-box">{{ pay_info }}</div>
     {% if price_text %}<div class="pn-note" style="margin:0 0 10px"><strong>{{ T('Price', 'দাম') }}:</strong> {{ price_text }}</div>{% endif %}
-    {% if req and req.status == 'open' and req.pay_ref %}
-      <p style="margin:0 0 12px">✅ {{ T('We received your payment note', 'আপনার পেমেন্টের তথ্য পেয়েছি') }} ({{ req.pay_method|upper }} · {{ T('ID ending', 'আইডির শেষ') }} <strong>{{ req.pay_ref[-4:] }}</strong>{% if req.pay_amount %} · ৳{{ '%g'|format(req.pay_amount) }}{% endif %}). {{ T('We check it and switch Pro on. Typed a wrong ID? Send it again below.', 'আমরা যাচাই করে Pro চালু করব। ভুল আইডি দিলে নিচে আবার পাঠান।') }}</p>
-    {% endif %}
+    {% for key, r in open_reqs.items() %}{% if r.pay_ref %}
+      <p style="margin:0 0 12px">✅ {{ T('We received your payment note', 'আপনার পেমেন্টের তথ্য পেয়েছি') }}{% if key %} ({{ T('for', '—') }} {{ key|title }}){% endif %} ({{ r.pay_method|upper }} · {{ T('ID ending', 'আইডির শেষ') }} <strong>{{ r.pay_ref[-4:] }}</strong>). {{ T('We will check it and switch Pro on.', 'আমরা যাচাই করে Pro চালু করব।') }}</p>
+    {% endif %}{% endfor %}
     <form method="POST" action="{{ url_for('plans.plans_payment') }}" autocomplete="off">
       <div class="pay-grid">
+        <div><label class="form-label" for="pay-section">{{ T('Pro for which section', 'কোন সেকশনের Pro') }}</label>
+          <select id="pay-section" name="section" class="form-control">
+            {% for c in cards %}<option value="{{ c.key }}">{{ c.name_bn if is_bn else c.name_en }}{% if c.pro %} ({{ T('renew', 'নবায়ন') }}){% endif %}</option>{% endfor %}
+          </select></div>
         <div><label class="form-label" for="pay-method">{{ T('Paid with', 'কিসে দিয়েছেন') }}</label>
           <select id="pay-method" name="method" class="form-control" required>
             <option value="">{{ T('Choose…', 'বেছে নিন…') }}</option>
@@ -156,7 +143,7 @@
       <div class="form-group" style="margin-top:10px"><input class="form-control" name="note" maxlength="300" placeholder="{{ T('Note (optional)', 'নোট (ঐচ্ছিক)') }}"></div>
       <button class="btn btn-primary" type="submit"><i class="fas fa-paper-plane"></i> {{ T('Send payment details', 'পেমেন্টের তথ্য পাঠান') }}</button>
     </form>
-    <div class="pn-note">{{ T('The app does not take money. You pay outside the app; we check the transaction ID in our own account and then switch Pro on. A transaction ID can be used only once.', 'অ্যাপ টাকা নেয় না। আপনি অ্যাপের বাইরে টাকা দেন; আমরা নিজেদের অ্যাকাউন্টে লেনদেন আইডি মিলিয়ে Pro চালু করি। একটা লেনদেন আইডি শুধু একবারই ব্যবহার করা যায়।') }}
+    <div class="pn-note">{{ T('The app does not take money. You pay outside the app; we check the transaction ID in our own account and then switch Pro on for that section. A transaction ID can be used only once.', 'অ্যাপ টাকা নেয় না। আপনি অ্যাপের বাইরে টাকা পাঠান; আমরা আমাদের নিজেদের অ্যাকাউন্টে লেনদেন আইডি মিলিয়ে ওই সেকশনের Pro চালু করি। একটা লেনদেন আইডি একবারই ব্যবহার করা যায়।') }}
       <a href="{{ url_for('legal.terms') }}">{{ T('Terms', 'শর্ত') }}</a> · <a href="{{ url_for('legal.privacy') }}">{{ T('Privacy', 'গোপনীয়তা') }}</a></div>
   </div>
 </div>

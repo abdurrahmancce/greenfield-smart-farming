@@ -259,7 +259,7 @@ def test_dashboard_reminders_and_plans_row(client):
     tasks = A.livestock_tasks(uid, "en")
     assert any(t["kind"] == "livestock_due" for t in tasks)
     plans = client.get("/plans").get_data(as_text=True)
-    assert "Open cattle &amp; goat groups" in plans or "Open cattle & goat groups" in plans
+    assert "Open groups" in plans
 
 
 def test_pages_have_no_inline_handlers_and_link_in_menu(client):

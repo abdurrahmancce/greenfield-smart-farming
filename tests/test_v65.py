@@ -97,10 +97,10 @@ def test_payment_is_throttled_and_blocked_for_demo_and_without_pay_info(client, 
 def test_plans_page_shows_the_benefits_and_locks_pro_rows_for_free(client):
     f = _user("f@x.co")
     t = f.get("/plans").get_data(as_text=True)
-    assert "What your plan gives you" in t and "🔒" in t and "bKash personal" in t
+    assert "What is included" in t and "🔒" in t and "bKash personal" in t
     _make_pro("f@x.co")
     t2 = f.get("/plans").get_data(as_text=True)
-    assert "What your plan gives you" in t2 and "🔒" not in t2.split("What your plan gives you", 1)[1].split("</section>")[0][:3000]
+    assert "What is included" in t2 and "🔒" not in t2.split("What is included", 1)[1].split("</section>")[0][:3000]
 
 
 # ── saved plans ──────────────────────────────────────────────────────────────

@@ -455,5 +455,7 @@ async function initFarmMap() {
 }
 
 document.addEventListener('DOMContentLoaded', initFarmMap);
+
+if (location.hash === '#new' && window.openModal) { openModal('addFarmModal'); }
 </script>
 {% endblock %}

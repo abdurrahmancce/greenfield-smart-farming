@@ -282,6 +282,10 @@ _ENTRIES = [
        "Open Cattle, Goat, Chicken or Duck and the menu shows only that farm's tools: Overview, Daily records, Costs & sales, "
        "Health & vaccines and Weights, plus Financial statement and Weather. Crop tools show only in the Crop section.",
        screens=("poultry", "livestock")),
+    _r("2026-12-30", "feature", "A Pro plan for each farm section",
+       "Crop, Chicken, Duck, Cattle and Goat now each have their own Free and Pro plan. Ask for Pro only for the section you use; the "
+       "others stay as they are. See your farm now has a New farm, batch or group button on every section.",
+       screens=("plans", "dashboard")),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

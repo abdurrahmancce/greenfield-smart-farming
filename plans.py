@@ -24,6 +24,18 @@ PRO = {"scans_per_day": _env_int("PRO_SCANS_PER_DAY", 50), "poultry_batches": _e
        "saved_plans": _env_int("PRO_SAVED_PLANS", 50),
        "livestock_groups": _env_int("PRO_LIVESTOCK_GROUPS", 100)}
 
+# One Pro plan per farm section. The old single Pro plan (users.plan) stays and means "all sections".
+SECTIONS = ("crop", "chicken", "duck", "cattle", "goat")
+SECTION_LIMIT_KEY = {"crop": None, "chicken": "poultry_batches", "duck": "poultry_batches",
+                     "cattle": "livestock_groups", "goat": "livestock_groups"}
+
+
+def unit_limit(pro, section):
+    """How many open batches / groups the Free or Pro plan of ONE section allows (None for the crop section)."""
+    key = SECTION_LIMIT_KEY.get(section)
+    return limits_for(pro)[key] if key else None
+
+
 GRANT_CHOICES = (30, 90, 365)            # days the admin can switch Pro on for from the buttons
 MAX_GRANT_DAYS = 1100
 

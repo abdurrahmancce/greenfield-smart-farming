@@ -189,7 +189,7 @@ def test_weather_is_served_stale_while_a_new_reading_loads_in_the_background(mon
 def test_pro_users_are_not_told_to_press_i_want_pro(client, monkeypatch):
     monkeypatch.setattr(A, "ADMIN_EMAILS", {"boss@x.co"})
     boss, farmer = _user("boss@x.co"), _user("farmer@x.co")
-    assert "below." in farmer.get("/plans").data.decode() and "Nothing to do until the end date" not in farmer.get("/plans").data.decode()
+    assert "I want Pro for this section" in farmer.get("/plans").data.decode()
     boss.post("/admin/plan/grant", data={"email": "farmer@x.co", "days": "30"}, headers=H)
     pg = farmer.get("/plans").data.decode()
-    assert "Pro is switched on for the agreed days" not in pg and "Nothing to do until the end date" in pg and pg.count("<div") == pg.count("</div>")
+    assert "I want Pro for this section" not in pg and "Runs until" in pg and pg.count("<div") == pg.count("</div>")

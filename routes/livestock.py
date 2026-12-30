@@ -24,6 +24,7 @@ from app import (  # noqa: E402
     render_template,
     request,
     session,
+    unit_limit,
     to_float,
     to_int,
     url_for,
@@ -196,12 +197,14 @@ def add_group():
         flash(_t("You have reached the limit of 100 groups. Delete an old one first.",
                  "১০০টা দলের সীমায় পৌঁছেছেন। আগে একটা পুরনো দল মুছুন।"), "error")
         return redirect(url_for("livestock.livestock_page"))
-    open_n = conn.execute("SELECT COUNT(*) FROM livestock_groups WHERE user_id=? AND status='open'", (uid,)).fetchone()[0]
-    allowed = plan_info(conn, uid, is_admin(current_user()))["limits"]["livestock_groups"]
+    own = fs.section_of_livestock(kind)           # Free and Pro are per section: cattle and goats count separately
+    open_kinds = [r["kind"] for r in conn.execute("SELECT kind FROM livestock_groups WHERE user_id=? AND status='open'", (uid,)).fetchall()]
+    open_n = sum(1 for k in open_kinds if fs.section_of_livestock(k) == own)
+    allowed = unit_limit(plan_info(conn, uid, is_admin(current_user())), own)
     if open_n >= allowed:                         # only NEW groups are stopped; nothing already saved is touched
         conn.close()
-        flash(_t("The Free plan allows %d open groups. Close a finished group, or see the Plans page for Pro." % allowed,
-                 "ফ্রি প্ল্যানে একসাথে %d টি চালু দল রাখা যায়। শেষ হওয়া দল বন্ধ করুন, অথবা Pro-র জন্য Plans পাতা দেখুন।" % allowed), "error")
+        flash(_t("The Free plan of the %s section allows %d open groups. Close a finished group, or see the Plans page for Pro." % (fs.name(own, False), allowed),
+                 "%s সেকশনের ফ্রি প্ল্যানে একসাথে %d টি চালু দল রাখা যায়। শেষ হওয়া দল বন্ধ করুন, অথবা Pro-র জন্য Plans পাতা দেখুন।" % (fs.name(own, True), allowed)), "error")
         return redirect(url_for("livestock.livestock_page"))
     conn.execute("INSERT INTO livestock_groups (user_id,name,kind,start_date,initial_count,unit_cost,notes) VALUES (?,?,?,?,?,?,?)",
                  (uid, name, kind, start, count, price, clip(f.get("notes"), 300)))

@@ -60,6 +60,8 @@ def switch(key):
         flash(_t("That section is switched off. Turn it on here first.", "ওই সেকশনটা বন্ধ আছে। আগে এখানে চালু করুন।"), "error")
         return redirect(url_for("farm_sections.setup"))
     _A.set_section(key)
+    if request.args.get("new"):                          # "New farm / batch / group" on See your farm: land on the add form
+        return redirect((url_for("farms") if key == "crop" else fs.home_path(key)) + "#new")
     return redirect(fs.home_path(key))
 
 
