@@ -274,6 +274,10 @@ _ENTRIES = [
        "The What's new pop-up and the green New tags are now remembered separately on each phone or computer. Closing the "
        "pop-up on one device no longer hides it on your other devices. The installed-app icon link was also refreshed.",
        screens=("dashboard",)),
+    _r("2026-12-30", "feature", "Farm sections: crop, chicken, duck, cattle, goat",
+       "Pick what you farm and get a menu with only those tools. 'See your farm' shows each section with your own numbers, and the "
+       "menu switches between them. Chicken and duck are separate sections; so are cattle and goats. Your records are not moved or hidden.",
+       screens=("dashboard", "poultry", "livestock")),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

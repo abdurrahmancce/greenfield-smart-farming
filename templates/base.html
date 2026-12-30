@@ -359,6 +359,14 @@
     </a>
 
     <nav class="sidebar-nav" style="padding:12px 10px;flex:1">
+      {% if current_user and sections_enabled %}
+      <div class="nav-section">{{ 'সেকশন' if is_bn else 'Section' }}</div>
+      <a class="nav-link active-section" href="{{ url_for('farm_sections.see_your_farm') }}" title="{{ 'আপনার খামার দেখুন' if is_bn else 'See your farm' }}"><i class="fas {{ section_icon }}"></i> {{ section_name }}<span style="font-size:10px;background:rgba(255,255,255,.12);padding:1px 7px;border-radius:99px;margin-left:auto;font-weight:600">{{ 'সব দেখুন' if is_bn else 'See all' }}</span></a>
+      {% if section == 'crop' %}<a class="nav-link" href="{{ url_for('farm_sections.setup') }}" style="padding-left:26px;opacity:.85"><i class="fas fa-plus"></i> {{ 'পশুর খামার যোগ করুন' if is_bn else 'Add animal farms' }}{{ new_pill(url_for('poultry.poultry_page')) }}{{ new_pill(url_for('livestock.livestock_page')) }}</a>{% endif %}
+      {% for s in sections_enabled if s.key != section %}
+      <a class="nav-link" href="{{ s.url }}" style="padding-left:26px;opacity:.85"><i class="fas {{ s.icon }}"></i> {{ s.name }}</a>
+      {% endfor %}
+      {% endif %}
       <div class="nav-section">{{ 'প্রধান' if is_bn else 'Main' }}</div>
       <a class="nav-link" href="{{ url_for('dashboard') }}">
         <i class="fas fa-tachometer-alt"></i>
@@ -371,6 +379,7 @@
         <span style="font-size:10px;opacity:.8;margin-left:auto">Public</span>
       </a>
 
+      {% if section == 'crop' or not current_user %}
       <div class="nav-section" style="margin-top:6px">{{ 'ব্যবস্থাপনা' if is_bn else 'Management' }}</div>
       <a class="nav-link" href="{{ url_for('farms') }}"><i class="fas fa-tractor"></i> {{ 'খামার ব্যবস্থাপনা' if is_bn else 'Farm Management' }}{{ new_pill(url_for('farms')) }}</a>
       <a class="nav-link" href="{{ url_for('notes') }}"><i class="fas fa-book-open"></i> {{ 'খামার নোট' if is_bn else 'Farm Notes' }}{{ new_pill(url_for('notes')) }}</a>
@@ -379,8 +388,6 @@
       <a class="nav-link" href="{{ url_for('growth.growth_page') }}"><i class="fas fa-seedling"></i> {{ 'ফসল ট্র্যাকার' if is_bn else 'Growth Tracker' }}{{ new_pill(url_for('growth.growth_page')) }}</a>
       <a class="nav-link" href="{{ url_for('irrigation.irrigation_page') }}"><i class="fas fa-tint"></i> {{ 'সেচ লগ' if is_bn else 'Irrigation Log' }}{{ new_pill(url_for('irrigation.irrigation_page')) }}</a>
       <a class="nav-link" href="{{ url_for('expenses_page') }}"><i class="fas fa-coins"></i> {{ 'আয়-ব্যয় ট্র্যাকার' if is_bn else 'Expense Tracker' }}{{ new_pill(url_for('expenses_page')) }}</a>
-      <a class="nav-link" href="{{ url_for('poultry.poultry_page') }}"><i class="fas fa-egg"></i> {{ 'হাঁস-মুরগি' if is_bn else 'Poultry' }}{{ new_pill(url_for('poultry.poultry_page')) }}</a>
-      <a class="nav-link" href="{{ url_for('livestock.livestock_page') }}"><i class="fas fa-cow"></i> {{ 'গরু-ছাগল' if is_bn else 'Cattle & Goats' }}{{ new_pill(url_for('livestock.livestock_page')) }}</a>
       <a class="nav-link" href="{{ url_for('sensors.sensors_page') }}"><i class="fas fa-satellite-dish"></i> {{ 'মাটির সেন্সর' if is_bn else 'Soil Sensors' }}{{ new_pill(url_for('sensors.sensors_page')) }}</a>
 
       <div class="nav-section" style="margin-top:6px">{{ 'বাজার ও পরিকল্পনা' if is_bn else 'Market & Planning' }}</div>
@@ -388,7 +395,6 @@
       <a class="nav-link" href="{{ url_for('calendar_page') }}"><i class="fas fa-calendar-alt"></i> {{ 'ফসল ক্যালেন্ডার' if is_bn else 'Crop Calendar' }}{{ new_pill(url_for('calendar_page')) }}</a>
       <a class="nav-link" href="{{ url_for('forecast.forecast_page') }}"><i class="fas fa-wand-magic-sparkles"></i> {{ 'ফলন পূর্বাভাস' if is_bn else 'Forecast' }}{{ new_pill(url_for('forecast.forecast_page')) }}</a>
       <a class="nav-link" href="{{ url_for('forecast.planner_page') }}"><i class="fas fa-calculator"></i> {{ 'চাষের আগে হিসাব' if is_bn else 'Plan Before Planting' }}{{ new_pill(url_for('forecast.planner_page')) }}</a>
-      {% if is_admin %}<a class="nav-link" data-notify="admin" href="{{ url_for('admin_panel') }}"><i class="fas fa-chart-pie"></i> Admin{{ new_pill(url_for('admin_panel')) }}</a>{% endif %}
       <a class="nav-link" href="{{ url_for('report_page') }}"><i class="fas fa-file-pdf"></i> {{ 'খামার রিপোর্ট' if is_bn else 'Farm Report' }}{{ new_pill(url_for('report_page')) }}</a>
       <a class="nav-link" href="{{ url_for('statement.statement_page') }}"><i class="fas fa-file-invoice-dollar"></i> {{ 'আর্থিক বিবরণী' if is_bn else 'Financial statement' }}{{ new_pill(url_for('statement.statement_page')) }}</a>
 
@@ -397,12 +403,28 @@
       <a class="nav-link" href="{{ url_for('analytics') }}"><i class="fas fa-chart-line"></i> {{ 'বিশ্লেষণ' if is_bn else 'Analytics' }}{{ new_pill(url_for('analytics')) }}</a>
       <a class="nav-link" href="{{ url_for('fertilizer') }}"><i class="fas fa-flask"></i> {{ 'সার হিসাব' if is_bn else 'Fertilizer Calc' }}{{ new_pill(url_for('fertilizer')) }}</a>
       <a class="nav-link" href="{{ url_for('disease_page') }}"><i class="fas fa-microscope"></i> {{ 'রোগ সনাক্তকারী' if is_bn else 'Disease Detector' }}{{ new_pill(url_for('disease_page')) }}</a>
+      {% else %}
+      <div class="nav-section" style="margin-top:6px">{{ section_name }}</div>
+      {% if section in ('chicken', 'duck') %}
+      <a class="nav-link" href="{{ url_for('poultry.poultry_page') }}"><i class="fas {{ section_icon }}"></i> {{ 'ব্যাচ ও হিসাব' if is_bn else 'Batches & records' }}{{ new_pill(url_for('poultry.poultry_page')) }}</a>
+      {% else %}
+      <a class="nav-link" href="{{ url_for('livestock.livestock_page') }}"><i class="fas {{ section_icon }}"></i> {{ 'দল ও হিসাব' if is_bn else 'Groups & records' }}{{ new_pill(url_for('livestock.livestock_page')) }}</a>
+      {% endif %}
+
+      <div class="nav-section" style="margin-top:6px">{{ 'আয়-ব্যয়' if is_bn else 'Money' }}</div>
+      <a class="nav-link" href="{{ url_for('statement.statement_page') }}"><i class="fas fa-file-invoice-dollar"></i> {{ 'আর্থিক বিবরণী' if is_bn else 'Financial statement' }}{{ new_pill(url_for('statement.statement_page')) }}</a>
+
+      <div class="nav-section" style="margin-top:6px">{{ 'বিশ্লেষণ' if is_bn else 'Insights' }}</div>
+      <a class="nav-link" href="{{ url_for('weather') }}"><i class="fas fa-cloud-sun"></i> {{ 'আবহাওয়া' if is_bn else 'Weather' }}{{ new_pill(url_for('weather')) }}</a>
+
+      {% endif %}
 
       {% if current_user %}
       <div class="nav-section" style="margin-top:6px">Account</div>
       <a class="nav-link" href="{{ url_for('updates_page') }}"><i class="fas fa-rocket"></i> What's new{% if whats_new %} <span class="nav-new">NEW</span>{% endif %}</a>
       <a class="nav-link" data-notify="plans" href="{{ url_for('plans.plans_page') }}"><i class="fas fa-crown"></i> {{ 'প্ল্যান' if is_bn else 'Plans' }}{{ new_pill(url_for('plans.plans_page')) }}</a>
       <a class="nav-link" href="{{ url_for('profile') }}"><i class="fas fa-user-circle"></i> My Profile{{ new_pill(url_for('profile')) }}</a>
+      {% if is_admin %}<a class="nav-link" data-notify="admin" href="{{ url_for('admin_panel') }}"><i class="fas fa-chart-pie"></i> Admin{{ new_pill(url_for('admin_panel')) }}</a>{% endif %}
       <!-- Language switcher -->
       {% set cur_lang = session.get('lang', 'en') %}
       <div class="lang-switch" role="group" aria-label="Language">

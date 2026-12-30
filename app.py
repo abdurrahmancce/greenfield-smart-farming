@@ -286,6 +286,7 @@ def migrate_db(conn):
         ("users", "pending_email",  "TEXT"),
         ("users", "seen_release",   "TEXT"),                   # last "What's new" update this person has seen (changelog.py)                   # new address waiting to be confirmed (e-mail change)
         ("poultry_money", "weight_kg", "REAL DEFAULT 0"),
+        ("users", "farm_types", "TEXT DEFAULT ''"),          # sections the person turned on: crop,chicken,duck,cattle,goat (sections.py); empty = worked out from their records
         ("users", "plan", "TEXT DEFAULT 'free'"),            # 'free' or 'pro' (plans.py)
         ("users", "plan_until", "TEXT DEFAULT ''"),            # last day Pro runs (YYYY-MM-DD); empty = until switched off
         ("price_history", "user_id", "INTEGER"),
@@ -1275,7 +1276,7 @@ def owned_farm_id(conn, uid, raw):
     row = conn.execute("SELECT id FROM farms WHERE id=? AND user_id=?", (fid, uid)).fetchone()
     return fid if row else None
 
-def livestock_tasks(uid, lang="en"):
+def livestock_tasks(uid, lang="en", kinds=None):
     """Dashboard nudges from the cattle and goat page: vaccines/treatments the farmer planned, and a missing record for today.
     Never fails the dashboard."""
     try:
@@ -1284,9 +1285,12 @@ def livestock_tasks(uid, lang="en"):
         today = realdata.bd_today()
         conn = get_db()
         try:
-            hs = conn.execute("SELECT h.*, g.name AS group_name FROM livestock_health h JOIN livestock_groups g ON g.id=h.group_id "
+            hs = conn.execute("SELECT h.*, g.name AS group_name, g.kind AS unit_kind FROM livestock_health h JOIN livestock_groups g ON g.id=h.group_id "
                               "WHERE h.user_id=? AND g.status='open'", (uid,)).fetchall()
-            groups = conn.execute("SELECT id, name, start_date FROM livestock_groups WHERE user_id=? AND status='open'", (uid,)).fetchall()
+            groups = conn.execute("SELECT id, name, start_date, kind FROM livestock_groups WHERE user_id=? AND status='open'", (uid,)).fetchall()
+            if kinds:
+                hs = [h for h in hs if h["unit_kind"] in kinds]
+                groups = [x for x in groups if x["kind"] in kinds]
             logged = {r["group_id"] for r in conn.execute(
                 "SELECT DISTINCT group_id FROM livestock_logs WHERE user_id=? AND log_date=?", (uid, today.isoformat())).fetchall()}
         finally:
@@ -1495,6 +1499,83 @@ def whats_new_for(user):
             days.append({"date": r["date"], "items": [r]})
     return {"latest": fresh[0], "days": days, "count": len(fresh)}
 
+# ── Farm sections (rules in sections.py) ─────────────────────────
+import sections as farm_sections
+
+
+def section_state():
+    """(enabled, current, chosen) for the signed-in person, worked out once per request; never raises.
+    enabled = sections switched on; current = the one being shown; chosen = they picked their sections themselves.
+    Until they pick, sections come from the records they already have, so nobody loses sight of their data."""
+    st = g.get("_sec_state")
+    if st is not None:
+        return st
+    enabled, chosen = ["crop"], True
+    try:
+        uid = session.get("user_id")
+        if uid:
+            conn = get_db()
+            row = conn.execute("SELECT farm_types FROM users WHERE id=?", (uid,)).fetchone()
+            enabled = farm_sections.parse(row["farm_types"] if row else "")
+            chosen = bool(enabled)
+            if not enabled:
+                has_farms = conn.execute("SELECT 1 FROM farms WHERE user_id=? LIMIT 1", (uid,)).fetchone() is not None
+                pk = [r["kind"] for r in conn.execute("SELECT DISTINCT kind FROM poultry_batches WHERE user_id=?", (uid,)).fetchall()]
+                lk = [r["kind"] for r in conn.execute("SELECT DISTINCT kind FROM livestock_groups WHERE user_id=?", (uid,)).fetchall()]
+                enabled = farm_sections.detect(has_farms, pk, lk) or ["crop"]
+    except Exception:
+        _log.warning("sections skipped", exc_info=True)
+        enabled, chosen = ["crop"], True
+    st = (enabled, farm_sections.pick_current(enabled, session.get("section")), chosen)
+    g._sec_state = st
+    return st
+
+
+def set_section(key):
+    """Remember which section this person is looking at (a screen preference, nothing private)."""
+    session["section"] = key
+    g.pop("_sec_state", None)
+
+
+def ensure_section(conn, uid, key):
+    """Switch a section on when the person starts using it. Only matters once they chose their sections themselves."""
+    if not key:
+        return
+    row = conn.execute("SELECT farm_types FROM users WHERE id=?", (uid,)).fetchone()
+    have = farm_sections.parse(row["farm_types"] if row else "")
+    if have and key not in have:
+        conn.execute("UPDATE users SET farm_types=? WHERE id=?", (farm_sections.dump(have + [key]), uid))
+        conn.commit()
+    g.pop("_sec_state", None)
+
+
+def section_for_module(module):
+    """The section a poultry/livestock page should show: the current one if it belongs to this module, else the first
+    switched-on one that does (and the page moves there), else None, meaning show every record (old links keep working)."""
+    enabled, current, _c = section_state()
+    if farm_sections.module_of(current) == module:
+        return current
+    for s in enabled:
+        if farm_sections.module_of(s) == module:
+            set_section(s)
+            return s
+    return None
+
+
+def _section_context(user, bn):
+    if not user:
+        return {"section": "crop", "section_name": "", "sections_enabled": [], "needs_setup": False}
+    enabled, current, chosen = section_state()
+    return {
+        "section": current,
+        "section_name": farm_sections.name(current, bn),
+        "section_icon": farm_sections.icon(current),
+        "sections_enabled": [{"key": k, "name": farm_sections.name(k, bn), "icon": farm_sections.icon(k),
+                              "url": url_for("farm_sections.switch", key=k)} for k in enabled],
+        "needs_setup": not chosen,
+    }
+
+
 @app.context_processor
 def inject_user():
     lang = session.get("lang", "en")
@@ -1512,6 +1593,7 @@ def inject_user():
         "whats_new": whats_new_for(user),
         "changelog_tags": changelog.TAGS,
         "is_admin": is_admin(user),
+        **_section_context(user, lang == "bn"),
         "storage_label": "Secure Cloud Database (PostgreSQL)" if USE_POSTGRES else "Local SQLite Database",
     }
 
@@ -2437,6 +2519,9 @@ def index():
 @login_required
 def dashboard():
     uid  = session["user_id"]
+    cur = section_state()[1]
+    if farm_sections.module_of(cur) != "crop":          # poultry / livestock sections have their own dashboard
+        return redirect(farm_sections.home_path(cur))
     conn = get_db()
     total_farms = conn.execute("SELECT COUNT(*) FROM farms WHERE user_id=?",(uid,)).fetchone()[0]
     total_crops = conn.execute("SELECT COUNT(DISTINCT crop_type) FROM farms WHERE user_id=?",(uid,)).fetchone()[0]
@@ -4060,7 +4145,7 @@ def api_scan_to_growth(sid):
 # ══════════════════════════════════════════════════════════════════
 #  TODAY'S TASKS  (rule-based: crop age + last irrigation + 24 h forecast)
 # ══════════════════════════════════════════════════════════════════
-def poultry_tasks(uid, lang="en"):
+def poultry_tasks(uid, lang="en", kinds=None):
     """Dashboard nudges from the poultry page: vaccines/treatments the farmer planned, and a missing record for today.
     Never fails the dashboard."""
     try:
@@ -4069,9 +4154,12 @@ def poultry_tasks(uid, lang="en"):
         today = realdata.bd_today()
         conn = get_db()
         try:
-            hs = conn.execute("SELECT h.*, b.name AS batch_name FROM poultry_health h JOIN poultry_batches b ON b.id=h.batch_id "
+            hs = conn.execute("SELECT h.*, b.name AS batch_name, b.kind AS unit_kind FROM poultry_health h JOIN poultry_batches b ON b.id=h.batch_id "
                               "WHERE h.user_id=? AND b.status='open'", (uid,)).fetchall()
-            batches = conn.execute("SELECT id, name, start_date FROM poultry_batches WHERE user_id=? AND status='open'", (uid,)).fetchall()
+            batches = conn.execute("SELECT id, name, start_date, kind FROM poultry_batches WHERE user_id=? AND status='open'", (uid,)).fetchall()
+            if kinds:
+                hs = [h for h in hs if h["unit_kind"] in kinds]
+                batches = [b for b in batches if b["kind"] in kinds]
             logged = {r["batch_id"] for r in conn.execute(
                 "SELECT DISTINCT batch_id FROM poultry_logs WHERE user_id=? AND log_date=?", (uid, today.isoformat())).fetchall()}
         finally:
@@ -4097,7 +4185,12 @@ def poultry_tasks(uid, lang="en"):
         return []
 
 
-def tasks_for_user(uid, lang="en"):
+def tasks_for_user(uid, lang="en", scope=None):
+    """scope None = everything (alerts, reminders); 'crop' = crop-farm tasks only; or a poultry/livestock section key."""
+    if scope and farm_sections.module_of(scope) != "crop":
+        ks = farm_sections.kinds_of(scope)
+        t = poultry_tasks(uid, lang, ks) if farm_sections.module_of(scope) == "poultry" else livestock_tasks(uid, lang, ks)
+        return farm_tasks.sort_tasks(t), False, 0
     from concurrent.futures import ThreadPoolExecutor
     import requests as _rq
     conn = get_db()
@@ -4128,14 +4221,15 @@ def tasks_for_user(uid, lang="en"):
     for f in active:
         g, li, sc = info[f["id"]]
         tasks += farm_tasks.build_tasks(f, g, li, sc, wx.get((f["location"] or "").strip()), lang=lang, soil=soil.get(f["id"]))
-    tasks += poultry_tasks(uid, lang)
-    tasks += livestock_tasks(uid, lang)
+    if scope != "crop":
+        tasks += poultry_tasks(uid, lang)
+        tasks += livestock_tasks(uid, lang)
     return farm_tasks.sort_tasks(tasks), bool(wx and any(wx.values())), len(active)
 
 @app.route("/api/today-tasks")
 @login_required
 def api_today_tasks():
-    tasks, has_weather, n_farms = tasks_for_user(session["user_id"], session.get("lang", "en"))
+    tasks, has_weather, n_farms = tasks_for_user(session["user_id"], session.get("lang", "en"), section_state()[1])
     return jsonify({"tasks": tasks, "weather": has_weather, "farms": n_farms,
                     "alerts": farm_tasks.weather_alerts(tasks),
                     "date": datetime.now().strftime("%Y-%m-%d")})
@@ -4408,6 +4502,8 @@ from routes.newpills import bp as _newpills_bp      # noqa: E402
 app.register_blueprint(_newpills_bp)
 from routes.legal import bp as _legal_bp
 app.register_blueprint(_legal_bp)
+from routes.farmsections import bp as _farmsections_bp      # noqa: E402
+app.register_blueprint(_farmsections_bp)
 # Poultry entries written with no network are replayed through the very same savers (same rules, same duplicate guard).
 OFFLINE_SAVERS.update({"poultry_log": _pl_log, "poultry_money": _pl_money, "poultry_health": _pl_health, "poultry_weight": _pl_weight})
 OFFLINE_SAVERS.update({"livestock_log": _lv_log, "livestock_money": _lv_money, "livestock_health": _lv_health, "livestock_weight": _lv_weight})

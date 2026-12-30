@@ -28,7 +28,12 @@ from app import (  # noqa: E402
     to_int,
     url_for,
     valid_date,
+    section_for_module,
+    ensure_section,
+    set_section,
+    section_state,
 )
+import sections as fs  # noqa: E402
 import exports  # noqa: E402
 import livestock_calc as lc  # noqa: E402
 import realdata  # noqa: E402
@@ -118,6 +123,14 @@ def livestock_page():
     weights = conn.execute("SELECT * FROM livestock_weights WHERE user_id=?", (uid,)).fetchall()
     conn.close()
     today = _today()
+    sec = section_for_module("livestock")
+    if sec:
+        allowed_kinds = fs.kinds_of(sec)
+        groups = [g for g in groups if g["kind"] in allowed_kinds]
+        ids = {g["id"] for g in groups}
+        health = [h for h in health if h["group_id"] in ids]
+    else:
+        allowed_kinds = lc.KINDS
 
     def mine(rows, g):
         return [r for r in rows if r["group_id"] == g["id"]]
@@ -131,7 +144,7 @@ def livestock_page():
         total_profit += s["profit"]
     due = lc.reminders([h for h in health if h["group_status"] == "open"], today)
     return render_template("livestock.html", cards=cards, due=due, open_n=open_n, total_profit=round(total_profit, 2),
-                           today=today.isoformat(), kinds=lc.KINDS, kind_label=lc.KIND_LABEL, health_label=lc.HEALTH_LABEL,
+                           today=today.isoformat(), kinds=allowed_kinds, kind_label=lc.KIND_LABEL, health_label=lc.HEALTH_LABEL,
                            label=lc.label)
 
 
@@ -145,6 +158,9 @@ def group_page(gid):
     conn.close()
     today = _today()
     s = lc.summarize(g, logs, health, money, weights, today)
+    own = fs.section_of_livestock(g["kind"])
+    if own in section_state()[0]:
+        set_section(own)
     tab = request.args.get("tab", "overview")
     if tab not in TABS:
         tab = "overview"
@@ -191,6 +207,9 @@ def add_group():
                  (uid, name, kind, start, count, price, clip(f.get("notes"), 300)))
     conn.commit()
     row = conn.execute("SELECT id FROM livestock_groups WHERE user_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+    own = fs.section_of_livestock(kind)
+    ensure_section(conn, uid, own)
+    set_section(own)
     conn.close()
     flash(_t("Group added. Now record what happens each day.", "দল যোগ হয়েছে। এখন প্রতিদিনের হিসাব লিখুন।"), "success")
     return _back(row["id"], "daily")

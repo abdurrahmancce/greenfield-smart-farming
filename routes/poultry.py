@@ -27,7 +27,12 @@ from app import (  # noqa: E402
     to_int,
     url_for,
     valid_date,
+    section_for_module,
+    ensure_section,
+    set_section,
+    section_state,
 )
+import sections as fs  # noqa: E402
 import exports  # noqa: E402
 import poultry_calc as pc  # noqa: E402
 import realdata  # noqa: E402
@@ -117,6 +122,14 @@ def poultry_page():
     weights = conn.execute("SELECT * FROM poultry_weights WHERE user_id=?", (uid,)).fetchall()
     conn.close()
     today = _today()
+    sec = section_for_module("poultry")
+    if sec:                                       # show only the chosen section's birds; nothing is moved or hidden in the data
+        allowed_kinds = fs.kinds_of(sec)
+        batches = [b for b in batches if b["kind"] in allowed_kinds]
+        ids = {b["id"] for b in batches}
+        health = [h for h in health if h["batch_id"] in ids]
+    else:
+        allowed_kinds = pc.KINDS
 
     def mine(rows, b):
         return [r for r in rows if r["batch_id"] == b["id"]]
@@ -130,7 +143,7 @@ def poultry_page():
         total_profit += s["profit"]
     due = [(h, st, d) for (h, st, d) in pc.reminders([h for h in health if h["batch_status"] == "open"], today)]
     return render_template("poultry.html", cards=cards, due=due, open_n=open_n, total_profit=round(total_profit, 2),
-                           today=today.isoformat(), kinds=pc.KINDS, kind_label=pc.KIND_LABEL, health_label=pc.HEALTH_LABEL,
+                           today=today.isoformat(), kinds=allowed_kinds, kind_label=pc.KIND_LABEL, health_label=pc.HEALTH_LABEL,
                            label=pc.label)
 
 
@@ -144,6 +157,9 @@ def batch_page(bid):
     conn.close()
     today = _today()
     s = pc.summarize(b, logs, health, money, weights, today)
+    own = fs.section_of_poultry(b["kind"])
+    if own in section_state()[0]:
+        set_section(own)
     tab = request.args.get("tab", "overview")
     if tab not in TABS:
         tab = "overview"
@@ -190,6 +206,9 @@ def add_batch():
                  (uid, name, kind, start, count, price, clip(f.get("notes"), 300)))
     conn.commit()
     row = conn.execute("SELECT id FROM poultry_batches WHERE user_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+    own = fs.section_of_poultry(kind)
+    ensure_section(conn, uid, own)
+    set_section(own)
     conn.close()
     flash(_t("Batch added. Now record what happens each day.", "ব্যাচ যোগ হয়েছে। এখন প্রতিদিনের হিসাব লিখুন।"), "success")
     return _back(row["id"], "daily")

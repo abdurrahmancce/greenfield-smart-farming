@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
 {% macro taka(v) %}৳{{ '{:,.0f}'.format(v) }}{% endmacro %}
-{% block title %}{{ 'হাঁস-মুরগি' if is_bn else 'Poultry' }}{% endblock %}
-{% block page_title %}🐔 {{ 'হাঁস-মুরগি' if is_bn else 'Poultry' }}{% endblock %}
+{% set _sn = section_name if section in ('chicken','duck') and section_name else ('হাঁস-মুরগি' if is_bn else 'Poultry') %}
+{% block title %}{{ _sn }}{% endblock %}
+{% block page_title %}{{ '🦆' if section == 'duck' else '🐔' }} {{ _sn }}{% endblock %}
 {% block page_sub %}{{ 'ব্যাচ, দৈনিক হিসাব, টিকা, খরচ ও লাভ এক জায়গায়' if is_bn else 'Batches, daily records, vaccines, costs and profit in one place' }}{% endblock %}
 
 {% block head %}

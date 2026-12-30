@@ -14,6 +14,15 @@
   <div class="stat-card"><div class="stat-icon purple"><i class="fas fa-book-open"></i></div><div class="stat-info"><h3>{{ total_notes }}</h3><p>{{ 'খামার নোট' if is_bn else 'Farm Notes' }}</p></div></div>
 </div>
 
+{% if needs_setup %}
+<div class="card mt-20" style="border-left:4px solid var(--p-light)">
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;font-size:13.5px">
+    <span><i class="fas fa-seedling"></i> {{ 'আপনি কী চাষ বা পালন করেন? শুধু সেই সেকশনগুলো রাখলে মেনু পরিষ্কার থাকে। আপনার রেকর্ড কিছুই বদলায় না।' if is_bn else 'What do you farm? Keep only your sections and the menu stays clean. None of your records change.' }}</span>
+    <a class="btn btn-secondary" href="{{ url_for('farm_sections.setup') }}">{{ 'সেকশন বাছুন' if is_bn else 'Choose sections' }}</a>
+  </div>
+</div>
+{% endif %}
+
 <!-- Today's tasks -->
 <div class="card mt-20" id="todayCard">
   <div class="card-header">

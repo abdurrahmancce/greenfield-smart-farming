@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% block title %}{{ 'আপনি কী চাষ করেন' if is_bn else 'What do you farm?' }}{% endblock %}
+{% block page_title %}🌱 {{ 'আপনি কী চাষ করেন?' if is_bn else 'What do you farm?' }}{% endblock %}
+{% block page_sub %}{{ 'এক বা একাধিক বেছে নিন। শুধু সেগুলোর সেকশন দেখাবে' if is_bn else 'Tick one or more. Only those sections will be shown' }}{% endblock %}
+{% block head %}
+<style>
+.fsu-list{display:grid;gap:10px;max-width:520px}
+.fsu-item{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:var(--bg-card);cursor:pointer;font-size:16px;font-weight:600}
+.fsu-item input{width:20px;height:20px}
+</style>
+{% endblock %}
+{% block content %}
+<div class="card" style="max-width:560px">
+  <div class="card-body">
+    <form method="POST" action="{{ url_for('farm_sections.setup') }}">
+      <div class="fsu-list">
+        {% for i in items %}
+        <label class="fsu-item"><input type="checkbox" name="sections" value="{{ i.key }}"{{ ' checked' if i.on }}> <i class="fas {{ i.icon }}"></i> {{ i.name }}</label>
+        {% endfor %}
+      </div>
+      <p style="font-size:13px;color:var(--muted);margin:14px 0">{{ T('Your records are never moved or deleted. This only decides which sections you see. Fish farming is not available yet.', 'আপনার রেকর্ড কখনো সরে বা মুছে না। এটা শুধু ঠিক করে কোন সেকশন দেখবেন। মাছ চাষ এখনো যোগ হয়নি।') }}</p>
+      <button class="btn btn-primary" type="submit"><i class="fas fa-check"></i> {{ T('Save', 'সংরক্ষণ করুন') }}</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

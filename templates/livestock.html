@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
 {% macro taka(v) %}৳{{ '{:,.0f}'.format(v) }}{% endmacro %}
-{% block title %}{{ 'গরু-ছাগল' if is_bn else 'Cattle & goats' }}{% endblock %}
-{% block page_title %}🐄 {{ 'গরু-ছাগল' if is_bn else 'Cattle & goats' }}{% endblock %}
+{% set _sn = section_name if section in ('cattle','goat') and section_name else ('গরু-ছাগল' if is_bn else 'Cattle & goats') %}
+{% block title %}{{ _sn }}{% endblock %}
+{% block page_title %}{{ '🐐' if section == 'goat' else '🐄' }} {{ _sn }}{% endblock %}
 {% block page_sub %}{{ 'দল, দৈনিক হিসাব, দুধ, টিকা, খরচ ও লাভ এক জায়গায়' if is_bn else 'Groups, daily records, milk, vaccines, costs and profit in one place' }}{% endblock %}
 
 {% block head %}

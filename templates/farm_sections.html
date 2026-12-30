@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% block title %}{{ 'আপনার খামার' if is_bn else 'See your farm' }}{% endblock %}
+{% block page_title %}🌾 {{ 'আপনার খামার দেখুন' if is_bn else 'See your farm' }}{% endblock %}
+{% block page_sub %}{{ 'যে সেকশন খুলবেন, শুধু তার ড্যাশবোর্ড ও টুল দেখাবে' if is_bn else 'Open a section to see only its dashboard and tools' }}{% endblock %}
+{% block head %}
+<style>
+.fs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.fs-card{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:6px}
+.fs-card.cur{border-color:var(--p-light)}
+.fs-card h3{margin:0;font-size:19px;display:flex;align-items:center;gap:10px}
+.fs-stat{font-size:15px;font-weight:600}
+.fs-sub{font-size:13px;color:var(--muted);min-height:36px}
+.fs-add{border:1.5px dashed var(--border)}
+.fs-note{font-size:12.5px;color:var(--muted);margin-top:14px}
+</style>
+{% endblock %}
+{% block content %}
+{% if not chosen %}
+<div class="pl-due" style="border-left:4px solid #FB8C00;background:rgba(251,140,0,.12);border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:14px">
+  {{ T('These sections were worked out from the records you already have. Tell us what you farm to keep only those.', 'এই সেকশনগুলো আপনার আগের রেকর্ড দেখে ঠিক হয়েছে। আপনি কী চাষ করেন জানালে শুধু সেগুলোই থাকবে।') }}
+  <a href="{{ url_for('farm_sections.setup') }}" style="font-weight:700">{{ T('Choose now', 'এখন বেছে নিন') }}</a>
+</div>
+{% endif %}
+<div class="fs-grid">
+  {% for c in cards %}
+  <div class="fs-card{{ ' cur' if c.current }}">
+    <h3><i class="fas {{ c.icon }}"></i> {{ c.name }}</h3>
+    <div class="fs-stat">
+      {% if c.key == 'crop' %}
+        {{ T('%d farms · %s acres' % (c.c.units, c.c.extra), '%d টি খামার · %s একর' % (c.c.units, c.c.extra)) }}
+      {% else %}
+        {{ T('%d open · %d in all' % (c.c.open, c.c.units), '%d টি চালু · মোট %d টি' % (c.c.open, c.c.units)) }}
+      {% endif %}
+    </div>
+    <div class="fs-sub">{% if c.current %}{{ T('You are in this section now.', 'আপনি এখন এই সেকশনে আছেন।') }}{% endif %}</div>
+    <a class="btn btn-primary" href="{{ url_for('farm_sections.switch', key=c.key) }}" style="text-align:center">{{ T('Open section', 'সেকশন খুলুন') }}</a>
+  </div>
+  {% endfor %}
+  <div class="fs-card fs-add">
+    <h3><i class="fas fa-plus"></i> {{ T('Add a farm type', 'আরেকটা খামারের ধরন যোগ করুন') }}</h3>
+    <div class="fs-stat">{% for o in others %}{{ o.name }}{{ ', ' if not loop.last }}{% endfor %}{% if not others %}{{ T('All sections are on', 'সব সেকশন চালু') }}{% endif %}</div>
+    <div class="fs-sub">{{ T('Sections you do not use stay hidden. You can change this any time.', 'যে সেকশন ব্যবহার করেন না সেগুলো লুকানো থাকে। যেকোনো সময় বদলাতে পারবেন।') }}</div>
+    <a class="btn" href="{{ url_for('farm_sections.setup') }}" style="text-align:center;border:1px solid var(--border)">{{ T('Choose', 'বেছে নিন') }}</a>
+  </div>
+</div>
+<p class="fs-note">{{ T('Hiding a section only cleans up your screen. Nothing is moved or deleted, and every record stays private to your account.', 'সেকশন লুকানো মানে শুধু স্ক্রিন পরিষ্কার রাখা। কিছু সরে না বা মুছে না, আর প্রতিটা রেকর্ড শুধু আপনার অ্যাকাউন্টেই থাকে।') }}</p>
+{% endblock %}
