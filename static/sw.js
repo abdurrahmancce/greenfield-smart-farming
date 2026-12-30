@@ -11,7 +11,7 @@
  *  - The app asks us to save the main pages in the background while online ('warm'), so they open offline
  *    even if the farmer never visited them.
  */
-const VERSION = 'v18';
+const VERSION = 'v19';
 const STATIC = 'gf-static-' + VERSION;
 const PAGES = 'gf-pages-' + VERSION;
 const SLOW_MS = 3500;               // after this, prefer the saved copy of a page (if it is under 12 h old)

@@ -203,6 +203,12 @@
     padding-left: 9px;
   }
 
+  .nav-link.active-section {
+    background: linear-gradient(90deg,rgba(102,187,106,.22),rgba(102,187,106,.06));
+    border-left: 3px solid #81C784;
+    padding-left: 9px; font-weight: 700;
+  }
+
   /* ── Topbar date chip ── */
   .topbar-chip {
     display: flex; align-items: center; gap: 7px;
@@ -360,13 +366,14 @@
 
     <nav class="sidebar-nav" style="padding:12px 10px;flex:1">
       {% if current_user and sections_enabled %}
-      <div class="nav-section">{{ 'সেকশন' if is_bn else 'Section' }}</div>
-      <a class="nav-link active-section" href="{{ url_for('farm_sections.see_your_farm') }}" title="{{ 'আপনার খামার দেখুন' if is_bn else 'See your farm' }}"><i class="fas {{ section_icon }}"></i> {{ section_name }}<span style="font-size:10px;background:rgba(255,255,255,.12);padding:1px 7px;border-radius:99px;margin-left:auto;font-weight:600">{{ 'সব দেখুন' if is_bn else 'See all' }}</span></a>
-      {% if section == 'crop' %}<a class="nav-link" href="{{ url_for('farm_sections.setup') }}" style="padding-left:26px;opacity:.85"><i class="fas fa-plus"></i> {{ 'পশুর খামার যোগ করুন' if is_bn else 'Add animal farms' }}{{ new_pill(url_for('poultry.poultry_page')) }}{{ new_pill(url_for('livestock.livestock_page')) }}</a>{% endif %}
-      {% for s in sections_enabled if s.key != section %}
-      <a class="nav-link" href="{{ s.url }}" style="padding-left:26px;opacity:.85"><i class="fas {{ s.icon }}"></i> {{ s.name }}</a>
+      <div class="nav-section">{{ 'খামারের সেকশন' if is_bn else 'Farm sections' }}</div>
+      {% for s in sections_enabled %}
+      <a class="nav-link{{ ' active-section' if s.key == section }}" href="{{ s.url }}"{% if s.key == section %} aria-current="true"{% endif %}><i class="fas {{ s.icon }}"></i> {{ s.name }}{% if s.key == section %}<span style="font-size:10px;background:rgba(255,255,255,.14);padding:1px 7px;border-radius:99px;margin-left:auto;font-weight:600">{{ 'চলছে' if is_bn else 'Open' }}</span>{% endif %}</a>
       {% endfor %}
+      <a class="nav-link" href="{{ url_for('farm_sections.see_your_farm') }}" style="font-size:12.5px;opacity:.8"><i class="fas fa-th-large"></i> {{ 'আপনার খামার দেখুন' if is_bn else 'See your farm' }}</a>
+      {% if not sections_all %}<a class="nav-link" href="{{ url_for('farm_sections.setup') }}" style="font-size:12.5px;opacity:.8"><i class="fas fa-plus"></i> {{ 'খামারের ধরন যোগ করুন' if is_bn else 'Add a farm type' }}{{ new_pill(url_for('poultry.poultry_page')) }}{{ new_pill(url_for('livestock.livestock_page')) }}</a>{% endif %}
       {% endif %}
+      {% if section == 'crop' or not current_user %}
       <div class="nav-section">{{ 'প্রধান' if is_bn else 'Main' }}</div>
       <a class="nav-link" href="{{ url_for('dashboard') }}">
         <i class="fas fa-tachometer-alt"></i>
@@ -378,6 +385,7 @@
         {{ 'হোম পেজ' if is_bn else 'Home Page' }}
         <span style="font-size:10px;opacity:.8;margin-left:auto">Public</span>
       </a>
+      {% endif %}
 
       {% if section == 'crop' or not current_user %}
       <div class="nav-section" style="margin-top:6px">{{ 'ব্যবস্থাপনা' if is_bn else 'Management' }}</div>
@@ -404,11 +412,22 @@
       <a class="nav-link" href="{{ url_for('fertilizer') }}"><i class="fas fa-flask"></i> {{ 'সার হিসাব' if is_bn else 'Fertilizer Calc' }}{{ new_pill(url_for('fertilizer')) }}</a>
       <a class="nav-link" href="{{ url_for('disease_page') }}"><i class="fas fa-microscope"></i> {{ 'রোগ সনাক্তকারী' if is_bn else 'Disease Detector' }}{{ new_pill(url_for('disease_page')) }}</a>
       {% else %}
-      <div class="nav-section" style="margin-top:6px">{{ section_name }}</div>
-      {% if section in ('chicken', 'duck') %}
-      <a class="nav-link" href="{{ url_for('poultry.poultry_page') }}"><i class="fas {{ section_icon }}"></i> {{ 'ব্যাচ ও হিসাব' if is_bn else 'Batches & records' }}{{ new_pill(url_for('poultry.poultry_page')) }}</a>
+      {% set poultry_sec = section in ('chicken', 'duck') %}
+      {% set home_url = url_for('poultry.poultry_page') if poultry_sec else url_for('livestock.livestock_page') %}
+      <div class="nav-section">{{ section_name }}</div>
+      <a class="nav-link" href="{{ home_url }}"><i class="fas fa-th-large"></i> {{ 'ওভারভিউ' if is_bn else 'Overview' }}{{ new_pill(home_url) }}</a>
+      {% if section_unit %}
+      {% set u = section_unit %}
+      {% set daily_url = url_for('poultry.batch_page', bid=u, tab='daily') if poultry_sec else url_for('livestock.group_page', gid=u, tab='daily') %}
+      {% set money_url = url_for('poultry.batch_page', bid=u, tab='money') if poultry_sec else url_for('livestock.group_page', gid=u, tab='money') %}
+      {% set health_url = url_for('poultry.batch_page', bid=u, tab='health') if poultry_sec else url_for('livestock.group_page', gid=u, tab='health') %}
+      {% set weights_url = url_for('poultry.batch_page', bid=u, tab='weights') if poultry_sec else url_for('livestock.group_page', gid=u, tab='weights') %}
+      <a class="nav-link" href="{{ daily_url }}"><i class="fas fa-clipboard-list"></i> {{ ('দৈনিক হিসাব' if poultry_sec else 'দৈনিক ও দুধের হিসাব') if is_bn else ('Daily records' if poultry_sec else 'Daily & milk records') }}</a>
+      <a class="nav-link" href="{{ money_url }}"><i class="fas fa-coins"></i> {{ 'খরচ ও বিক্রি' if is_bn else 'Costs & sales' }}</a>
+      <a class="nav-link" href="{{ health_url }}"><i class="fas fa-syringe"></i> {{ 'টিকা ও স্বাস্থ্য' if is_bn else 'Health & vaccines' }}</a>
+      <a class="nav-link" href="{{ weights_url }}"><i class="fas fa-weight"></i> {{ 'ওজন' if is_bn else 'Weights' }}</a>
       {% else %}
-      <a class="nav-link" href="{{ url_for('livestock.livestock_page') }}"><i class="fas {{ section_icon }}"></i> {{ 'দল ও হিসাব' if is_bn else 'Groups & records' }}{{ new_pill(url_for('livestock.livestock_page')) }}</a>
+      <div style="padding:6px 16px 2px;font-size:12px;opacity:.65;color:#fff">{{ ('প্রথমে একটা ব্যাচ যোগ করুন, তখন দৈনিক হিসাব, খরচ, টিকা ও ওজনের লিংক আসবে।' if poultry_sec else 'প্রথমে একটা দল যোগ করুন, তখন দৈনিক হিসাব, খরচ, টিকা ও ওজনের লিংক আসবে।') if is_bn else ('Add a batch first; the daily records, costs, health and weights links then appear here.' if poultry_sec else 'Add a group first; the daily records, costs, health and weights links then appear here.') }}</div>
       {% endif %}
 
       <div class="nav-section" style="margin-top:6px">{{ 'আয়-ব্যয়' if is_bn else 'Money' }}</div>
@@ -423,6 +442,7 @@
       <div class="nav-section" style="margin-top:6px">Account</div>
       <a class="nav-link" href="{{ url_for('updates_page') }}"><i class="fas fa-rocket"></i> What's new{% if whats_new %} <span class="nav-new">NEW</span>{% endif %}</a>
       <a class="nav-link" data-notify="plans" href="{{ url_for('plans.plans_page') }}"><i class="fas fa-crown"></i> {{ 'প্ল্যান' if is_bn else 'Plans' }}{{ new_pill(url_for('plans.plans_page')) }}</a>
+      {% if section != 'crop' %}<a class="nav-link" href="{{ url_for('index') }}"><i class="fas fa-home"></i> {{ 'হোম পেজ' if is_bn else 'Home Page' }}</a>{% endif %}
       <a class="nav-link" href="{{ url_for('profile') }}"><i class="fas fa-user-circle"></i> My Profile{{ new_pill(url_for('profile')) }}</a>
       {% if is_admin %}<a class="nav-link" data-notify="admin" href="{{ url_for('admin_panel') }}"><i class="fas fa-chart-pie"></i> Admin{{ new_pill(url_for('admin_panel')) }}</a>{% endif %}
       <!-- Language switcher -->
@@ -603,14 +623,6 @@ document.querySelectorAll('.nav-link').forEach(link => {
     }
   });
 });
-
-// ── Auto-mark active nav link ──
-(function() {
-  const path = window.location.pathname;
-  document.querySelectorAll('.sidebar .nav-link').forEach(a => {
-    if (a.href && new URL(a.href).pathname === path) a.classList.add('active');
-  });
-})();
 
 // ── User dropdown ──
 function toggleMenu() {

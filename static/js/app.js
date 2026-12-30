@@ -32,9 +32,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function highlightNav() {
   const path = window.location.pathname;
-  document.querySelectorAll(".nav-link").forEach(a => {
-    const href = a.getAttribute("href") || "";
-    const match = href === "/" ? path === "/" : href !== "/" && path.startsWith(href);
+  const tab = new URLSearchParams(window.location.search).get("tab");
+  const links = Array.from(document.querySelectorAll(".nav-link"));
+  let tabHit = false;
+  links.forEach(a => {                       // menu links that name a tab (?tab=money) match only that tab
+    const raw = a.getAttribute("href") || "";
+    if (raw.indexOf("?tab=") < 0) return;
+    const u = new URL(raw, window.location.origin);
+    if (u.pathname === path && u.searchParams.get("tab") === tab) { a.classList.add("active"); tabHit = true; }
+  });
+  links.forEach(a => {
+    const raw = a.getAttribute("href") || "";
+    if (raw.indexOf("?tab=") >= 0) return;
+    const href = raw.split("?")[0];
+    // on a tab the menu names, the plain section link must not light up as well
+    const match = href === "/" ? path === "/" : href !== "/" && (tabHit ? path === href : path.startsWith(href));
     if (match) a.classList.add("active");
   });
 }

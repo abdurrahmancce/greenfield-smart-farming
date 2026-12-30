@@ -278,6 +278,10 @@ _ENTRIES = [
        "Pick what you farm and get a menu with only those tools. 'See your farm' shows each section with your own numbers, and the "
        "menu switches between them. Chicken and duck are separate sections; so are cattle and goats. Your records are not moved or hidden.",
        screens=("dashboard", "poultry", "livestock")),
+    _r("2026-12-30", "ui", "Each farm section has its own menu",
+       "Open Cattle, Goat, Chicken or Duck and the menu shows only that farm's tools: Overview, Daily records, Costs & sales, "
+       "Health & vaccines and Weights, plus Financial statement and Weather. Crop tools show only in the Crop section.",
+       screens=("poultry", "livestock")),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

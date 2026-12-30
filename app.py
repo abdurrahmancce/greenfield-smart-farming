@@ -1562,11 +1562,37 @@ def section_for_module(module):
     return None
 
 
+def _section_unit(uid, section):
+    """The batch / group the animal-section menu opens its Daily, Money, Health and Weights links on: the newest open
+    one in this section, else the newest closed one. None when the section has no record yet. Never raises."""
+    module = farm_sections.module_of(section)
+    if module not in ("poultry", "livestock"):
+        return None
+    try:
+        conn = get_db()
+        if module == "poultry":
+            rows = conn.execute("SELECT id, kind FROM poultry_batches WHERE user_id=? ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, "
+                                "start_date DESC, id DESC", (uid,)).fetchall()
+        else:
+            rows = conn.execute("SELECT id, kind FROM livestock_groups WHERE user_id=? ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, "
+                                "start_date DESC, id DESC", (uid,)).fetchall()
+        conn.close()
+        kinds = farm_sections.kinds_of(section)
+        for r in rows:
+            if r["kind"] in kinds:
+                return r["id"]
+    except Exception:
+        _log.warning("section unit skipped", exc_info=True)
+    return None
+
+
 def _section_context(user, bn):
     if not user:
         return {"section": "crop", "section_name": "", "sections_enabled": [], "needs_setup": False}
     enabled, current, chosen = section_state()
     return {
+        "section_unit": _section_unit(user["id"], current),
+        "sections_all": len(enabled) >= len(farm_sections.ORDER),
         "section": current,
         "section_name": farm_sections.name(current, bn),
         "section_icon": farm_sections.icon(current),

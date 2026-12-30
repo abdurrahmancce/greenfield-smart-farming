@@ -123,3 +123,45 @@ def test_other_people_cannot_see_my_counts(client):
     other = A.app.test_client()
     _login(other, "sec10@x.co")
     assert "MineOnly" not in other.get("/farm").get_data(as_text=True)
+
+
+# ── v73: each section's own menu ────────────────────────────────────
+def _menu(html):
+    i = html.index('class="sidebar-nav"'); j = html.index("Logout", i)
+    return html[i:j]
+
+
+def test_animal_menu_has_only_that_sections_tools_and_links_to_its_own_batch(client):
+    _login(client, "sec11@x.co")
+    _batch(client, "broiler", "Chick1")
+    _batch(client, "duck", "Duck1")
+    _sections(client, "crop", "chicken", "duck")
+    cn = A.get_db()
+    duck_id = cn.execute("SELECT id FROM poultry_batches WHERE name='Duck1'").fetchone()["id"]
+    chick_id = cn.execute("SELECT id FROM poultry_batches WHERE name='Chick1'").fetchone()["id"]
+    cn.close()
+    client.get("/section/duck")
+    m = _menu(client.get("/poultry").get_data(as_text=True))
+    assert "/poultry/%d?tab=daily" % duck_id in m and "/poultry/%d?tab=money" % duck_id in m
+    assert "/poultry/%d" % chick_id not in m                     # the chicken batch is not offered inside Duck
+    for crop_only in ("/irrigation", "/farms", "/growth", "/market", "/disease", "/fertilizer", "/sensors"):
+        assert 'href="%s"' % crop_only not in m
+    assert 'href="/dashboard"' not in m
+    client.get("/section/chicken")
+    m = _menu(client.get("/poultry").get_data(as_text=True))
+    assert "/poultry/%d?tab=health" % chick_id in m and "/poultry/%d?tab=" % duck_id not in m
+
+
+def test_empty_animal_section_asks_for_the_first_batch(client):
+    _login(client, "sec12@x.co")
+    _sections(client, "crop", "goat")
+    client.get("/section/goat")
+    m = _menu(client.get("/livestock").get_data(as_text=True))
+    assert "?tab=" not in m and "Add a group first" in m
+
+
+def test_crop_menu_has_no_animal_tools(client):
+    _login(client, "sec13@x.co")
+    _sections(client, "crop", "cattle")
+    m = _menu(client.get("/dashboard").get_data(as_text=True))
+    assert 'href="/irrigation"' in m and "?tab=" not in m
