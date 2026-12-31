@@ -294,6 +294,10 @@ _ENTRIES = [
        "A new automatic test signs in as a second person and tries every page and action that takes a record number, on someone "
        "else's farm, batch or group. None of them can read or change it. Messages shown after an admin action are also escaped now.",
        ),
+    _r("2026-12-31", "fix", "Much less data pulled from the database",
+       "Your profile photo was being read from the database on every page and every background check. It is now read only when the "
+       "picture itself is shown, and the browser keeps it. This keeps the free database plan from running out of its download allowance.",
+       ),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

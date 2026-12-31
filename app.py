@@ -1445,19 +1445,29 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated
 
+# The profile photo is a base64 picture of up to 2 MB. It used to come back with every signed-in request (including the
+# poll that runs every few seconds on each open tab) and used up the database's free download allowance. Only its
+# length and last 200 characters are read here: enough to know "has a photo" and to version its URL. /avatar/<id> reads
+# the picture itself, once, and the browser keeps it.
+_USER_COLS = ("SELECT id, name, email, role, created_at, avatar_color, account_id, seen_release, "
+              "LENGTH(avatar_photo) AS avatar_len, "
+              "CASE WHEN LENGTH(avatar_photo) > 200 THEN SUBSTR(avatar_photo, LENGTH(avatar_photo) - 199) ELSE avatar_photo END AS avatar_photo "
+              "FROM users WHERE id=?")
+
+
 def current_user():
     """Return the logged-in user row, or None."""
     if "user_id" not in session:
         return None
     conn = get_db()
     user = conn.execute(
-        "SELECT id, name, email, role, created_at, avatar_color, avatar_photo, account_id, seen_release FROM users WHERE id=?",
+        _USER_COLS,
         (session["user_id"],)
     ).fetchone()
     if user and not user["account_id"]:
         ensure_account_id(conn, user["id"])
         user = conn.execute(
-            "SELECT id, name, email, role, created_at, avatar_color, avatar_photo, account_id, seen_release FROM users WHERE id=?",
+            _USER_COLS,
             (session["user_id"],)
         ).fetchone()
     conn.close()
@@ -1617,7 +1627,7 @@ def inject_user():
     avatar_url = ""
     if user and user["avatar_photo"]:
         photo = user["avatar_photo"]
-        ver = hashlib.md5((str(len(photo)) + photo[-200:]).encode(), usedforsecurity=False).hexdigest()[:8]
+        ver = hashlib.md5((str(user["avatar_len"]) + photo[-200:]).encode(), usedforsecurity=False).hexdigest()[:8]
         avatar_url = url_for("avatar", uid=user["id"], v=ver)
     return {"csp_nonce": _csp_nonce(), 
         "current_user": user,
