@@ -27,7 +27,7 @@ def test_pure_rules():
     assert S.dump(["duck", "crop"]) == "crop,duck"
     assert S.section_of_poultry("duck_meat") == "duck" and S.section_of_poultry("broiler") == "chicken"
     assert S.section_of_livestock("dairy_goat") == "goat" and S.section_of_livestock("dairy_cow") == "cattle"
-    assert S.home_path("crop") == "/dashboard" and S.home_path("goat") == "/livestock"
+    assert S.home_path("crop") == "/dashboard" and S.home_path("goat") == "/section/goat/dashboard" and S.list_path("goat") == "/livestock"
     assert S.detect(True, ["layer"], ["goat"]) == ["crop", "chicken", "goat"]
     assert S.detect(False, [], []) == []
     assert S.pick_current(["crop", "duck"], "duck") == "duck" and S.pick_current(["crop"], "duck") == "crop"
@@ -87,7 +87,7 @@ def test_dashboard_goes_to_the_animal_home(client):
     _sections(client, "crop", "goat")
     client.get("/section/goat")
     r = client.get("/dashboard")
-    assert r.status_code == 302 and r.headers["Location"].endswith("/livestock")
+    assert r.status_code == 302 and r.headers["Location"].endswith("/section/goat/dashboard")
     client.get("/section/crop")
     assert client.get("/dashboard").status_code == 200
 

@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% macro taka(v) %}৳{{ '{:,.0f}'.format(v) }}{% endmacro %}
+{% block title %}{{ section_name }} · {{ T('Dashboard', 'ড্যাশবোর্ড') }}{% endblock %}
+{% block page_title %}<i class="fas {{ section_icon }}"></i> {{ section_name }}{% endblock %}
+{% block page_sub %}{{ T('Dashboard: everything about this farm in one place', 'ড্যাশবোর্ড: এই খামারের সব কিছু এক জায়গায়') }}{% endblock %}
+
+{% block head %}
+<style>
+.sd-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:16px}
+.sd-tile{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.sd-tile b{display:block;font-size:21px;line-height:1.25}
+.sd-tile span{font-size:12px;color:var(--muted)}
+.sd-gain{color:#43A047}.sd-loss{color:#E53935}
+.sd-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start;margin-bottom:18px}
+@media(max-width:900px){.sd-two{grid-template-columns:1fr}}
+.sd-note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
+.sd-due{border-left:4px solid #FB8C00;background:rgba(251,140,0,.12);border-radius:8px;padding:10px 14px;margin-bottom:8px;font-size:13.5px;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.sd-due.overdue{border-left-color:#E53935;background:rgba(229,57,53,.12)}
+.sd-warn{border-left:4px solid #E53935;background:rgba(229,57,53,.12);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:13.5px}
+.sd-chart{display:flex;align-items:flex-end;gap:3px;height:90px;padding-top:6px}
+.sd-chart i{flex:1;min-width:3px;border-radius:3px 3px 0 0;background:var(--p-light);opacity:.85}
+.sd-chart i.z{background:var(--border);opacity:1;height:2px!important}
+.sd-chart-x{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:4px}
+.sd-chart-t{display:flex;flex-direction:column;font-size:12.5px;margin-bottom:2px}.sd-chart-t span{font-size:11.5px;color:var(--muted)}
+.sd-three{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-bottom:18px}
+.sd-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.sd-table th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--border)}
+.sd-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+.sd-wrap{overflow-x:auto}
+.sd-pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:99px;border:1px solid var(--border);color:var(--muted)}
+.sd-pill.open{color:var(--p-light);border-color:var(--p-light)}
+.sd-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.sd-empty{text-align:center;padding:36px 20px;color:var(--muted)}
+</style>
+{% endblock %}
+
+{% block content %}
+{% macro chart(vals, labels, title, unit) %}
+{% set mx = vals|max %}
+<div class="card"><div class="card-body">
+  <div class="sd-chart-t"><strong>{{ title }}</strong><span>{{ T('last 30 days, all batches together' if poultry else 'last 30 days, all groups together', 'শেষ ৩০ দিন, সব ব্যাচ মিলিয়ে' if poultry else 'শেষ ৩০ দিন, সব দল মিলিয়ে') }}{% if mx %} · {{ T('highest', 'সর্বোচ্চ') }} {{ mx }}{{ unit }}{% endif %}</span></div>
+  <div class="sd-chart" role="img" aria-label="{{ title }}">{% for v in vals %}<i class="{{ 'z' if not v else '' }}" style="height:{{ (v / mx * 100) if mx else 0 }}%" title="{{ labels[loop.index0] }}: {{ v }}{{ unit }}"></i>{% endfor %}</div>
+  <div class="sd-chart-x"><span>{{ labels[0] }}</span><span>{{ labels[-1] }}</span></div>
+</div></div>
+{% endmacro %}
+
+{% if not rows %}
+<div class="card"><div class="sd-empty">
+  <div style="font-size:40px">🌱</div>
+  <h3 style="margin:8px 0 4px;color:var(--text)">{{ T('No %s yet' % ('batch' if poultry else 'group'), 'এখনো কোনো %s নেই' % ('ব্যাচ' if poultry else 'দল')) }}</h3>
+  <p>{{ T('Add your first %s and this dashboard fills in from your own records.' % ('batch' if poultry else 'group'), 'প্রথম %s যোগ করুন, তখন আপনার নিজের রেকর্ড থেকে এই ড্যাশবোর্ড ভরে উঠবে।' % ('ব্যাচ' if poultry else 'দল')) }}</p>
+  <a class="btn btn-primary" href="{{ list_url }}#new"><i class="fas fa-plus"></i> {{ T('New batch', 'নতুন ব্যাচ') if poultry else T('New group', 'নতুন দল') }}</a>
+</div></div>
+{% else %}
+
+{% if tot.counts_off %}<div class="sd-warn">{{ T('In at least one %s the numbers do not add up (deaths plus sold are more than the start). Open it and check the count or delete a wrong record.' % ('batch' if poultry else 'group'), 'অন্তত একটা %s-এ হিসাব মিলছে না (মৃত্যু ও বিক্রি মিলে শুরুর চেয়ে বেশি)। সেটা খুলে সংখ্যা দেখুন বা ভুল রেকর্ড মুছুন।' % ('ব্যাচে' if poultry else 'দলে')) }}</div>{% endif %}
+
+<div class="sd-actions">
+  <a class="btn btn-primary" href="{{ url_for(detail_endpoint, tab='daily', **{unit_key: first_open}) }}"><i class="fas fa-pen"></i> {{ T("Today's record", 'আজকের হিসাব লিখুন') }}</a>
+  <a class="btn btn-secondary" href="{{ list_url }}#new"><i class="fas fa-plus"></i> {{ T('New batch', 'নতুন ব্যাচ') if poultry else T('New group', 'নতুন দল') }}</a>
+  <a class="btn btn-secondary" href="{{ list_url }}"><i class="fas fa-list"></i> {{ T('All batches', 'সব ব্যাচ') if poultry else T('All groups', 'সব দল') }}</a>
+  <a class="btn btn-secondary" href="{{ url_for('statement.statement_page') }}"><i class="fas fa-file-invoice-dollar"></i> {{ T('Financial statement', 'আর্থিক বিবরণী') }}</a>
+</div>
+
+{% if due or no_record %}
+<div class="card" style="margin-bottom:18px"><div class="card-header"><h3 class="card-title"><i class="fas fa-clipboard-check"></i> {{ T("To do", 'করণীয়') }}</h3></div>
+  <div class="card-body">
+  {% for h, st, d in due %}
+    <div class="sd-due {{ 'overdue' if st=='overdue' else '' }}">
+      <span><strong>{{ h.unit_name }}</strong> · {{ label(health_label, h.kind, is_bn) }}: {{ h.name }} —
+        {% if st=='overdue' %}{{ T('overdue by %d day(s)' % (-d), '%d দিন দেরি হয়েছে' % (-d)) }}{% elif st=='today' %}{{ T('due today', 'আজ দেওয়ার কথা') }}{% else %}{{ T('due in %d day(s)' % d, '%d দিন পরে' % d) }}{% endif %}</span>
+      <a class="btn btn-secondary" style="padding:4px 12px;font-size:12.5px" href="{{ url_for(detail_endpoint, tab='health', **{unit_key: (h.batch_id if poultry else h.group_id)}) }}">{{ T('Open', 'খুলুন') }}</a>
+    </div>
+  {% endfor %}
+  {% for r in no_record %}
+    <div class="sd-due"><span><strong>{{ r.u.name }}</strong> — {{ T('no record written today', 'আজকের হিসাব এখনো লেখা হয়নি') }}</span>
+      <a class="btn btn-secondary" style="padding:4px 12px;font-size:12.5px" href="{{ url_for(detail_endpoint, tab='daily', **{unit_key: r.u.id}) }}">{{ T('Write it', 'লিখুন') }}</a></div>
+  {% endfor %}
+  {% if due %}<div class="sd-note">{{ T('These dates are the ones you entered. Ask your vet or the upazila livestock office what suits your animals.', 'এই তারিখগুলো আপনার নিজের লেখা। কোন টিকা বা ওষুধ আপনার পশুর জন্য ঠিক, তা ডাক্তার বা উপজেলা প্রাণিসম্পদ অফিসকে জিজ্ঞেস করুন।') }}</div>{% endif %}
+  </div></div>
+{% endif %}
+
+<div class="sd-tiles">
+  <div class="sd-tile"><b>{{ tot.open }} <small style="font-size:13px;color:var(--muted)">/ {{ rows|length }}</small></b><span>{{ T('open batches / all', 'চালু ব্যাচ / মোট') if poultry else T('open groups / all', 'চালু দল / মোট') }}</span></div>
+  <div class="sd-tile"><b>{{ '{:,}'.format(tot.alive) }}</b><span>{{ T('birds alive now (open batches)', 'এখন জীবিত পাখি (চালু ব্যাচ)') if poultry else T('animals now (open groups)', 'এখন পশু (চালু দল)') }}</span></div>
+  <div class="sd-tile"><b>{{ (mortality ~ '%') if mortality is not none else '—' }}</b><span>{{ T('deaths (%d), all records' % tot.deaths, 'মৃত্যু (%d টি), সব রেকর্ড মিলিয়ে' % tot.deaths) }}</span></div>
+  <div class="sd-tile"><b>{{ '{:,.1f}'.format(tot.feed) }} kg</b><span>{{ T('feed used', 'খাবার খরচ') }}</span></div>
+  {% if have_feed_left %}<div class="sd-tile"><b>{{ '{:,.1f}'.format(tot.feed_left) }} kg</b><span>{{ T('feed left (bought − used)', 'খাবার বাকি (কেনা − খরচ)') }}</span></div>{% endif %}
+  {% if poultry and egg_kind %}
+  <div class="sd-tile"><b>{{ '{:,}'.format(tot.eggs) }}</b><span>{{ T('eggs collected', 'ডিম পাওয়া গেছে') }}</span></div>
+  {% if have_eggs_left %}<div class="sd-tile"><b>{{ '{:,}'.format(tot.eggs_left) }}</b><span>{{ T('eggs in hand (collected − sold)', 'হাতে ডিম (পাওয়া − বিক্রি)') }}</span></div>{% endif %}
+  {% elif not poultry and milk_kind %}
+  <div class="sd-tile"><b>{{ '{:,.1f}'.format(tot.milk) }} L</b><span>{{ T('milk recorded', 'দুধ লেখা হয়েছে') }}</span></div>
+  {% if have_milk_left %}<div class="sd-tile"><b>{{ '{:,.1f}'.format(tot.milk_left) }} L</b><span>{{ T('milk in hand (recorded − sold)', 'হাতে দুধ (পাওয়া − বিক্রি)') }}</span></div>{% endif %}
+  {% endif %}
+  <div class="sd-tile"><b>{{ taka(tot.revenue) }}</b><span>{{ T('income', 'আয়') }}</span></div>
+  <div class="sd-tile"><b>{{ taka(tot.cost) }}</b><span>{{ T('total cost', 'মোট খরচ') }}</span></div>
+  <div class="sd-tile"><b class="{{ 'sd-gain' if tot.profit >= 0 else 'sd-loss' }}">{{ '+' if tot.profit > 0 else '' }}{{ taka(tot.profit) }}</b><span>{{ T('profit / loss so far', 'এ পর্যন্ত লাভ / ক্ষতি') }}</span></div>
+</div>
+<div class="sd-note" style="margin:-6px 0 16px">{{ T('Only what you have entered is counted. Costs you did not write down make the profit look bigger than it is. The value of animals still on the farm is not counted as income, so running %s can show a loss.' % ('batches' if poultry else 'groups'), 'শুধু আপনার লেখা হিসাব ধরা হয়। যে খরচ লেখেননি তা বাদ থাকায় লাভ বেশি দেখাতে পারে। খামারে থাকা পশুর দাম আয়ে ধরা হয় না, তাই চলমান %s ক্ষতিতে দেখাতে পারে।' % ('ব্যাচ' if poultry else 'দল')) }}</div>
+
+<div class="sd-three">
+  {{ chart(series.deaths, series.labels, T('Deaths per day', 'দৈনিক মৃত্যু'), '') }}
+  {{ chart(series.feed, series.labels, T('Feed per day (kg)', 'দৈনিক খাবার (কেজি)'), ' kg') }}
+  {% if poultry and egg_kind %}{{ chart(series.eggs, series.labels, T('Eggs per day', 'দৈনিক ডিম'), '') }}
+  {% elif not poultry and milk_kind %}{{ chart(series.milk, series.labels, T('Milk per day (litres)', 'দৈনিক দুধ (লিটার)'), ' L') }}{% endif %}
+</div>
+
+<div class="card"><div class="card-header"><h3 class="card-title"><i class="fas fa-list"></i> {{ T('Batches', 'ব্যাচ') if poultry else T('Groups', 'দল') }}</h3></div>
+  <div class="card-body sd-wrap">
+    <table class="sd-table"><thead><tr>
+      <th>{{ T('Name', 'নাম') }}</th><th>{{ T('Type', 'ধরন') }}</th><th>{{ T('Age (days)', 'বয়স (দিন)') }}</th><th>{{ T('Alive', 'জীবিত') }}</th><th>{{ T('Deaths', 'মৃত্যু') }}</th><th>{{ T('Profit / loss', 'লাভ / ক্ষতি') }}</th><th></th></tr></thead><tbody>
+    {% for r in rows %}
+      <tr><td><a href="{{ url_for(detail_endpoint, **{unit_key: r.u.id}) }}" style="color:var(--p-light);font-weight:700;text-decoration:none">{{ r.u.name }}</a></td>
+        <td>{{ r.kind_name_bn if is_bn else r.kind_name }}</td><td>{{ r.s.age_days }}</td>
+        <td>{{ r.s.alive if r.s.alive >= 0 else '?' }} / {{ r.s.initial }}</td>
+        <td>{{ (r.s.mortality_pct ~ '%') if r.s.mortality_pct is not none else '—' }}</td>
+        <td class="{{ 'sd-gain' if r.s.profit >= 0 else 'sd-loss' }}">{{ taka(r.s.profit) }}</td>
+        <td><span class="sd-pill {{ 'open' if r.open }}">{{ T('Running', 'চলছে') if r.open else T('Closed', 'বন্ধ') }}</span></td></tr>
+    {% endfor %}
+    </tbody></table>
+  </div></div>
+{% endif %}
+{% endblock %}

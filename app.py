@@ -4565,6 +4565,8 @@ from routes.legal import bp as _legal_bp
 app.register_blueprint(_legal_bp)
 from routes.farmsections import bp as _farmsections_bp      # noqa: E402
 app.register_blueprint(_farmsections_bp)
+from routes.sectiondash import bp as _sectiondash_bp  # noqa: E402
+app.register_blueprint(_sectiondash_bp)
 # Poultry entries written with no network are replayed through the very same savers (same rules, same duplicate guard).
 OFFLINE_SAVERS.update({"poultry_log": _pl_log, "poultry_money": _pl_money, "poultry_health": _pl_health, "poultry_weight": _pl_weight})
 OFFLINE_SAVERS.update({"livestock_log": _lv_log, "livestock_money": _lv_money, "livestock_health": _lv_health, "livestock_weight": _lv_weight})

@@ -286,6 +286,10 @@ _ENTRIES = [
        "Crop, Chicken, Duck, Cattle and Goat now each have their own Free and Pro plan. Ask for Pro only for the section you use; the "
        "others stay as they are. See your farm now has a New farm, batch or group button on every section.",
        screens=("plans", "dashboard")),
+    _r("2026-12-31", "feature", "A dashboard for each animal farm section",
+       "Chicken, Duck, Cattle and Goat each open on their own dashboard: animals now, deaths, feed, eggs or milk, income, cost, "
+       "profit, 30-day charts, vaccine dates and batches with no record today. Only that section's own records are counted.",
+       screens=("poultry", "livestock")),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

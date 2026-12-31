@@ -264,8 +264,8 @@ def test_dashboard_reminders_and_plans_row(client):
 
 def test_pages_have_no_inline_handlers_and_link_in_menu(client):
     _login(client, "lv20@x.co"); gid = _group(client)
-    html = client.get("/dashboard").get_data(as_text=True)
-    assert "/livestock" in html
+    html = client.get("/livestock").get_data(as_text=True)
+    assert "/section/cattle/dashboard" in html and "/livestock" in html
     for path in ("/livestock", f"/livestock/{gid}", f"/livestock/{gid}?tab=money", f"/livestock/{gid}/report"):
         body = client.get(path).get_data(as_text=True)
         assert not re.search(r"\son(click|submit|change|load)\s*=", body), path

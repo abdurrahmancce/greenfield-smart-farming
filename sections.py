@@ -68,7 +68,13 @@ def section_of_livestock(kind):
 
 
 def home_path(key):
-    return {"crop": "/dashboard", "chicken": "/poultry", "duck": "/poultry", "cattle": "/livestock", "goat": "/livestock"}.get(key, "/dashboard")
+    """Where opening a section lands: the crop dashboard, or that animal section's own dashboard."""
+    return "/dashboard" if key not in ORDER or key == "crop" else "/section/%s/dashboard" % key
+
+
+def list_path(key):
+    """The page that lists the section's records and holds the form that adds a new one."""
+    return {"crop": "/farms", "chicken": "/poultry", "duck": "/poultry", "cattle": "/livestock", "goat": "/livestock"}.get(key, "/dashboard")
 
 
 def detect(has_farms, poultry_kinds, livestock_kinds):

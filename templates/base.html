@@ -415,7 +415,9 @@
       {% set poultry_sec = section in ('chicken', 'duck') %}
       {% set home_url = url_for('poultry.poultry_page') if poultry_sec else url_for('livestock.livestock_page') %}
       <div class="nav-section">{{ section_name }}</div>
-      <a class="nav-link" href="{{ home_url }}"><i class="fas fa-th-large"></i> {{ 'ওভারভিউ' if is_bn else 'Overview' }}{{ new_pill(home_url) }}</a>
+      {% set dash_url = url_for('section_dash.section_dashboard', key=section) %}
+      <a class="nav-link" href="{{ dash_url }}"><i class="fas fa-th-large"></i> {{ 'ড্যাশবোর্ড' if is_bn else 'Dashboard' }}{{ new_pill(dash_url) }}</a>
+      <a class="nav-link" href="{{ home_url }}"><i class="fas fa-layer-group"></i> {{ ('ব্যাচ ও রেকর্ড' if poultry_sec else 'দল ও রেকর্ড') if is_bn else ('Batches & records' if poultry_sec else 'Groups & records') }}{{ new_pill(home_url) }}</a>
       {% if section_unit %}
       {% set u = section_unit %}
       {% set daily_url = url_for('poultry.batch_page', bid=u, tab='daily') if poultry_sec else url_for('livestock.group_page', gid=u, tab='daily') %}
