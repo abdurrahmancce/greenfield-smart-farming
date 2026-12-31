@@ -290,6 +290,10 @@ _ENTRIES = [
        "Chicken, Duck, Cattle and Goat each open on their own dashboard: animals now, deaths, feed, eggs or milk, income, cost, "
        "profit, 30-day charts, vaccine dates and batches with no record today. Only that section's own records are counted.",
        screens=("poultry", "livestock")),
+    _r("2026-12-31", "security", "Another check that your records stay yours",
+       "A new automatic test signs in as a second person and tries every page and action that takes a record number, on someone "
+       "else's farm, batch or group. None of them can read or change it. Messages shown after an admin action are also escaped now.",
+       ),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

@@ -315,7 +315,7 @@ def admin_grant():
     log_activity("plan_grant", u["email"], "pro (%s) until %s" % (label, until))
     if not _A.needs_verification(u):                    # an address nobody confirmed gets no mail
         _A._run_bg(_A.send_pro_on_email, u["id"], u["email"], u["name"], until, "" if target == "all" else fs.name(target, False))
-    flash("Pro (%s) is on for %s until %s." % (label, u["email"], until), "success")
+    flash("Pro (%s) is on for %s until %s." % (_A._esc(label), _A._esc(u["email"]), until), "success")
     return _back()
 
 
