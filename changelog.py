@@ -298,6 +298,10 @@ _ENTRIES = [
        "Your profile photo was being read from the database on every page and every background check. It is now read only when the "
        "picture itself is shown, and the browser keeps it. This keeps the free database plan from running out of its download allowance.",
        ),
+    _r("2026-12-31", "feature", "Owner view: who uses which feature, and for how long",
+       "The Admin area has a new Usage page. For each farm section (crop, chicken, duck, cattle, goat) it shows which features were used and "
+       "for how long, per account, for today, 7 days or 30 days. Several devices on one account add up. Only page names and time are stored.",
+       ),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

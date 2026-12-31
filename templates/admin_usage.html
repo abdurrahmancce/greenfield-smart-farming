@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Usage{% endblock %}
+{% block page_title %}📊 Who uses what{% endblock %}
+{% block page_sub %}Active time and page opens per account, per farm section · all devices of one e-mail are added together{% endblock %}
+{% block head %}
+<style>
+.us-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.us-pill{padding:7px 16px;border-radius:99px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-weight:700;font-size:13px;text-decoration:none}
+.us-pill.on{background:#2E7D32;border-color:#2E7D32;color:#fff}
+.us-search{display:flex;gap:6px;margin-left:auto}
+.us-search input{padding:7px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);color:var(--text);min-width:200px}
+.us-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.us-tile{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px}
+.us-tile b{display:block;font-size:24px;font-weight:900}.us-tile span{font-size:12.5px;color:var(--text-muted,#777)}
+.us-days{display:flex;align-items:flex-end;gap:3px;height:80px;margin-bottom:4px}
+.us-days i{flex:1;min-width:3px;background:#43A047;border-radius:3px 3px 0 0;opacity:.9}
+.us-days-x{display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted,#777);margin-bottom:18px}
+.us-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:16px;margin-bottom:20px}
+.us-card h3{margin:0 0 2px;font-size:16px}.us-card .sub{font-size:12.5px;color:var(--text-muted,#777);margin-bottom:10px}
+.us-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 54px 40px;gap:8px;align-items:center;font-size:13px;padding:5px 0;border-bottom:1px solid var(--border)}
+.us-row.h{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted,#777)}
+.us-meter{height:7px;border-radius:4px;background:var(--border);overflow:hidden}.us-meter i{display:block;height:100%;background:#43A047}
+.us-empty{color:var(--text-muted,#777);font-size:13px;padding:8px 0}
+.us-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.us-table th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted,#777);padding:8px 10px;border-bottom:1px solid var(--border)}
+.us-table td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+.us-wrap{overflow-x:auto}
+details.us-u summary{cursor:pointer;font-weight:700;list-style:none}
+details.us-u summary::-webkit-details-marker{display:none}
+.us-sec{margin:8px 0 0 10px;padding-left:10px;border-left:3px solid #43A047}
+.us-sec h4{margin:0 0 4px;font-size:13px}
+.us-note{font-size:12.5px;color:var(--text-muted,#777);line-height:1.55;margin-top:12px}
+.us-badge{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;border:1px solid var(--border);margin:0 4px 2px 0}
+</style>
+{% endblock %}
+{% block content %}
+<div class="us-bar">
+  <a class="us-pill {{ 'on' if days==1 }}" href="{{ url_for('usagestats.admin_usage', days=1, q=q or None) }}">Today</a>
+  <a class="us-pill {{ 'on' if days==7 }}" href="{{ url_for('usagestats.admin_usage', days=7, q=q or None) }}">7 days</a>
+  <a class="us-pill {{ 'on' if days==30 }}" href="{{ url_for('usagestats.admin_usage', days=30, q=q or None) }}">30 days</a>
+  <a class="us-pill" href="{{ url_for('admin_panel') }}">&larr; Admin</a>
+  <form class="us-search" method="get" action="{{ url_for('usagestats.admin_usage') }}">
+    <input type="hidden" name="days" value="{{ days }}">
+    <input type="search" name="q" value="{{ q }}" placeholder="Find an e-mail or name" maxlength="80">
+    <button class="btn btn-secondary" type="submit">Find</button>
+  </form>
+</div>
+<div class="us-note" style="margin:-6px 0 14px">{{ start }}{% if days > 1 %} to {{ today }}{% endif %} (Bangladesh dates){% if q %} · only accounts matching "{{ q }}"{% endif %}</div>
+
+<div class="us-tiles">
+  <div class="us-tile"><b>{{ active_users }}</b><span>accounts active</span></div>
+  <div class="us-tile"><b>{{ total_time }}</b><span>active time in total</span></div>
+  <div class="us-tile"><b>{{ total_views }}</b><span>page opens</span></div>
+</div>
+
+<div class="card" style="margin-bottom:18px"><div class="card-body">
+  <strong style="font-size:14px">Active minutes per day</strong>
+  <div class="us-days" role="img" aria-label="Active minutes per day">{% for b in bars %}<i style="height:{{ b.pct }}%" title="{{ b.label }}: {{ b.mins }} min"></i>{% endfor %}</div>
+  <div class="us-days-x"><span>{{ bars[0].label }}</span><span>{{ bars[-1].label }}</span></div>
+</div></div>
+
+<h3 style="margin:0 0 10px">By farm section</h3>
+<div class="us-grid">
+{% for c in sec_cards %}
+  <div class="card us-card"><div class="card-body">
+    <h3><i class="fas {{ c.icon }}"></i> {{ c.name }}</h3>
+    <div class="sub">{{ c.users }} account(s) · {{ c.time }} · {{ c.views }} opens</div>
+    {% if c.features %}
+      <div class="us-row h"><span>Feature</span><span></span><span>Time</span><span>Users</span></div>
+      {% for f in c.features %}
+      <div class="us-row"><span>{{ f.name }}</span><span class="us-meter"><i style="width:{{ f.pct }}%"></i></span><span>{{ f.time }}</span><span>{{ f.users }}</span></div>
+      {% endfor %}
+    {% else %}<div class="us-empty">Nobody used this section in this period.</div>{% endif %}
+  </div></div>
+{% endfor %}
+</div>
+
+<h3 style="margin:0 0 10px">By account</h3>
+<div class="card"><div class="card-body us-wrap">
+{% if user_rows %}
+  <table class="us-table"><thead><tr><th>Account</th><th>Active time</th><th>Opens</th><th>Sections</th><th>Last active</th></tr></thead><tbody>
+  {% for u in user_rows %}
+    <tr><td>
+      <details class="us-u"><summary>{{ u.name }} <span style="font-weight:400;color:var(--text-muted,#777)">{{ u.email }}</span></summary>
+        {% for s in u.sections %}
+        <div class="us-sec"><h4><i class="fas {{ s.icon }}"></i> {{ s.name }} · {{ s.time }}</h4>
+          {% for f in s.features %}<div class="us-row" style="grid-template-columns:minmax(0,1.6fr) 70px 50px"><span>{{ f.name }}</span><span>{{ f.time }}</span><span>{{ f.views }}×</span></div>{% endfor %}
+        </div>
+        {% endfor %}
+      </details></td>
+      <td>{{ u.time }}</td><td>{{ u.views }}</td>
+      <td>{% for s in u.sections %}<span class="us-badge">{{ s.name }}</span>{% endfor %}</td>
+      <td>{{ u.last }}</td></tr>
+  {% endfor %}
+  </tbody></table>
+{% else %}<div class="us-empty">No usage recorded for this period yet. Time is recorded while people use the pages; it starts from the moment this update goes live.</div>{% endif %}
+</div></div>
+
+<div class="us-note">
+  How it is counted: a second counts only while the page is open in front of the person AND they touched the screen in the last minute, so a tab left open adds nothing. Each page opened counts once. The feature comes from the page address (and the tab inside a batch or group); what people type or read is never stored. The people are told in the Privacy Policy. Rows older than 180 days are removed.
+</div>
+{% endblock %}

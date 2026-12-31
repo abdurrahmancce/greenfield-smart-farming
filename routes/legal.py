@@ -7,7 +7,7 @@ bp = Blueprint("legal", __name__)
 
 from app import render_template  # noqa: E402
 
-UPDATED = "2026-12-24"
+UPDATED = "2026-12-31"
 
 
 def _contact():

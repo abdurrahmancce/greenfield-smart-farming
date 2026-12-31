@@ -16,6 +16,7 @@
 </style>
 {% endblock %}
 {% block content %}
+<div style="margin-bottom:14px"><a class="btn btn-primary" href="{{ url_for('usagestats.admin_usage') }}"><i class="fas fa-chart-line"></i> Who uses what (per section, per e-mail)</a></div>
 <div class="ad-grid">
   <div class="ad-tile"><b>{{ users.total }}</b><span>Users</span></div>
   <div class="ad-tile"><b>{{ users.new7 }}</b><span>New (7 days)</span></div>

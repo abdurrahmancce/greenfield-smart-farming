@@ -341,7 +341,7 @@
   .sidebar { padding-top: env(safe-area-inset-top,0px); box-sizing: border-box; }
   </style>
 </head>
-<body{{ new_body_attrs() }}>
+<body{{ new_body_attrs() }}{% if current_user %} data-gf-section="{{ section }}"{% endif %}>
 
 <!-- Photo preview modal -->
 <div id="photoModal">
@@ -599,6 +599,7 @@
 <script src="{{ url_for('static',filename='js/updates.js') }}" defer></script>
 <script src="{{ url_for('static',filename='js/notify.js') }}" defer></script>
 <script src="{{ url_for('static',filename='js/newtags.js') }}" defer></script>
+{% if current_user %}<script src="{{ url_for('static',filename='js/usage.js') }}" defer></script>{% endif %}
 <script nonce="{{ csp_nonce }}">
 // ── Sidebar toggle ──
 const hamburgerBtn = document.getElementById('hamburgerBtn');

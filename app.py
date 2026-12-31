@@ -429,6 +429,17 @@ def init_db():
             feature    TEXT    NOT NULL,
             UNIQUE (user_id, day, feature)
         );
+        CREATE TABLE IF NOT EXISTS feature_usage (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id    INTEGER NOT NULL,
+            day        TEXT    NOT NULL,
+            section    TEXT    NOT NULL,
+            feature    TEXT    NOT NULL,
+            seconds    INTEGER NOT NULL DEFAULT 0,
+            views      INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (user_id, day, section, feature)
+        );
+        CREATE INDEX IF NOT EXISTS idx_feature_usage_day ON feature_usage (day);
         CREATE TABLE IF NOT EXISTS quota_daily (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id    INTEGER NOT NULL,
@@ -1332,7 +1343,7 @@ def delete_user_data(conn, uid):
               "sensor_readings", "sensor_devices", "forecast_inputs", "login_events", "usage_daily",
               "poultry_logs", "poultry_health", "poultry_money", "poultry_weights", "poultry_batches",
               "livestock_logs", "livestock_health", "livestock_money", "livestock_weights", "livestock_groups",
-              "quota_daily", "plan_requests", "section_plans", "notifications", "new_seen", "saved_plans"):
+              "quota_daily", "plan_requests", "section_plans", "notifications", "new_seen", "saved_plans", "feature_usage"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
         conn.execute("DELETE FROM activity_log WHERE detail LIKE ?", ("%" + u["email"] + "%",))
@@ -4342,6 +4353,7 @@ def export_my_data():
         "section_plans": rows("SELECT section, plan_until FROM section_plans WHERE user_id=?"),
         "notifications": rows("SELECT kind, detail, is_read, created_at FROM notifications WHERE user_id=?"),
         "new_tags_seen": rows("SELECT screen, seen_n FROM new_seen WHERE user_id=?"),
+        "feature_usage": rows("SELECT day, section, feature, seconds, views FROM feature_usage WHERE user_id=?"),
         "saved_plans": rows("SELECT name, crop, query, area, revenue, cost, profit_low, profit_typ, profit_high, created_at FROM saved_plans WHERE user_id=?"),
         "pro_requests": rows("SELECT note, status, pay_method, pay_amount, created_at FROM plan_requests WHERE user_id=?"),
     }
@@ -4577,6 +4589,8 @@ from routes.farmsections import bp as _farmsections_bp      # noqa: E402
 app.register_blueprint(_farmsections_bp)
 from routes.sectiondash import bp as _sectiondash_bp  # noqa: E402
 app.register_blueprint(_sectiondash_bp)
+from routes.usagestats import bp as _usagestats_bp  # noqa: E402
+app.register_blueprint(_usagestats_bp)
 # Poultry entries written with no network are replayed through the very same savers (same rules, same duplicate guard).
 OFFLINE_SAVERS.update({"poultry_log": _pl_log, "poultry_money": _pl_money, "poultry_health": _pl_health, "poultry_weight": _pl_weight})
 OFFLINE_SAVERS.update({"livestock_log": _lv_log, "livestock_money": _lv_money, "livestock_health": _lv_health, "livestock_weight": _lv_weight})
