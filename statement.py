@@ -173,3 +173,31 @@ def summarize(entries, start, end, bn=False, farm_areas=None):
             "crop": {"income": part(crop, "income"), "expense": part(crop, "expense")},
             "poultry": {"income": part(pou, "income"), "expense": part(pou, "expense")},
             "livestock": {"income": part(liv, "income"), "expense": part(liv, "expense")}}
+
+
+def card_data(conn, uid, section, today, bn=False):
+    """A small income/expense card for one farm section: this month, the last 30 days and this year so far.
+
+    Uses the same entries as the statement (collect), so both always agree. Returns None when the section has no money entry this year.
+    """
+    start = date(today.year, 1, 1)
+    entries = [e for e in collect(conn, uid, start, today) if e["section"] == section]
+    if not entries:
+        return None
+    first = today.replace(day=1).isoformat()
+    last30 = (today - timedelta(days=29)).isoformat()
+    spans = (("month", first), ("last30", last30), ("year", start.isoformat()))
+    out = []
+    for key, frm in spans:
+        xs = [e for e in entries if e["date"] >= frm]
+        i = sum(e["amount"] for e in xs if e["kind"] == "income")
+        x = sum(e["amount"] for e in xs if e["kind"] == "expense")
+        out.append({"key": key, "income": i, "expense": x, "net": i - x, "entries": len(xs)})
+    cats = {}
+    for e in entries:
+        if e["kind"] == "expense" and e["date"] >= first:
+            c = cat_label(e, bn)
+            cats[c.lower()] = cats.get(c.lower(), [c, 0.0])
+            cats[c.lower()][1] += e["amount"]
+    top = sorted(cats.values(), key=lambda v: -v[1])[:3]
+    return {"spans": out, "top_expenses": [{"cat": c, "amount": a} for c, a in top]}

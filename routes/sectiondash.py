@@ -23,6 +23,7 @@ import livestock_calc as lc  # noqa: E402
 import poultry_calc as pc  # noqa: E402
 import realdata  # noqa: E402
 import sections as fs  # noqa: E402
+import statement as st  # noqa: E402
 
 ANIMAL = ("chicken", "duck", "cattle", "goat")
 
@@ -70,6 +71,7 @@ def section_dashboard(key):
     today = realdata.bd_today()
     conn = get_db()
     units, logs, money, health, weights, fk = _load(conn, uid, module, kinds)
+    money_card = st.card_data(conn, uid, key, today, session.get("lang") == "bn")
     conn.close()
 
     rows, tot = [], {"alive": 0, "initial": 0, "deaths": 0, "feed": 0.0, "eggs": 0, "milk": 0.0, "revenue": 0.0, "cost": 0.0,
@@ -120,4 +122,5 @@ def section_dashboard(key):
         series=series, milk_kind=milk_kind, egg_kind=egg_kind, first_open=first_open, detail_endpoint=detail, unit_key=("bid" if poultry else "gid"),
         have_feed_left=have_feed_left, have_eggs_left=have_eggs_left, have_milk_left=have_milk_left,
         list_url=fs.list_path(key), health_label=calc.HEALTH_LABEL, label=calc.label,
-        no_record=[r for r in rows if r["no_record_today"]], today=today.isoformat())
+        no_record=[r for r in rows if r["no_record_today"]], today=today.isoformat(),
+        money=money_card, money_section=key, money_title=fs.name(key, session.get("lang") == "bn"))

@@ -1,0 +1,29 @@
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% macro taka(v) %}৳{{ '{:,.0f}'.format(v) }}{% endmacro %}
+{% if money %}
+<style>
+.mc{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:16px;margin:0 0 16px}
+.mc-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.mc-h strong{font-size:15px}.mc-h a{font-size:13px;font-weight:600}
+.mc-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.mc-p{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.mc-p small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:4px}
+.mc-p div{display:flex;justify-content:space-between;font-size:13.5px;line-height:1.7}
+.mc-p .n{border-top:1px solid var(--border);margin-top:3px;padding-top:3px;font-weight:700}
+.mc-gain{color:#43A047}.mc-loss{color:#e57373}.mc-mut{color:var(--muted);font-size:12.5px;margin-top:10px;line-height:1.5}
+</style>
+<div class="mc">
+  <div class="mc-h"><strong><i class="fas fa-coins" aria-hidden="true"></i> {{ T('Income and expenses', 'আয় ও খরচ') }} · {{ money_title }}</strong>
+    <a href="{{ url_for('statement.statement_page', section=money_section) }}">{{ T('Full statement (Pro)', 'পূর্ণ বিবরণী (Pro)') }} →</a></div>
+  <div class="mc-g">
+    {% for p in money.spans %}
+    <div class="mc-p"><small>{{ {'month': T('This month', 'এ মাস'), 'last30': T('Last 30 days', 'শেষ ৩০ দিন'), 'year': T('This year', 'এ বছর')}[p.key] }}</small>
+      <div><span>{{ T('Income', 'আয়') }}</span><b>{{ taka(p.income) }}</b></div>
+      <div><span>{{ T('Expenses', 'খরচ') }}</span><b>{{ taka(p.expense) }}</b></div>
+      <div class="n"><span>{{ T('Net', 'নিট') }}</span><b class="{{ 'mc-gain' if p.net >= 0 else 'mc-loss' }}">{{ '-' if p.net < 0 }}{{ taka(p.net|abs) }}</b></div></div>
+    {% endfor %}
+  </div>
+  {% if money.top_expenses %}<p class="mc-mut">{{ T('Biggest expenses this month', 'এ মাসে সবচেয়ে বড় খরচ') }}: {% for c in money.top_expenses %}{{ c.cat }} {{ taka(c.amount) }}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+  <p class="mc-mut">{{ T('Only what you have entered is counted.', 'শুধু আপনার লেখা হিসাব গোনা হয়।') }}</p>
+</div>
+{% endif %}

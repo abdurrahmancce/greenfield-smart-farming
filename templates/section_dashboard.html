@@ -100,6 +100,7 @@
 </div>
 <div class="sd-note" style="margin:-6px 0 16px">{{ T('Only what you have entered is counted. Costs you did not write down make the profit look bigger than it is. The value of animals still on the farm is not counted as income, so running %s can show a loss.' % ('batches' if poultry else 'groups'), 'শুধু আপনার লেখা হিসাব ধরা হয়। যে খরচ লেখেননি তা বাদ থাকায় লাভ বেশি দেখাতে পারে। খামারে থাকা পশুর দাম আয়ে ধরা হয় না, তাই চলমান %s ক্ষতিতে দেখাতে পারে।' % ('ব্যাচ' if poultry else 'দল')) }}</div>
 
+{% include "_money_card.html" %}
 <div class="sd-three">
   {{ chart(series.deaths, series.labels, T('Deaths per day', 'দৈনিক মৃত্যু'), '') }}
   {{ chart(series.feed, series.labels, T('Feed per day (kg)', 'দৈনিক খাবার (কেজি)'), ' kg') }}

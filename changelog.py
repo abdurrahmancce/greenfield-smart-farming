@@ -306,6 +306,10 @@ _ENTRIES = [
        "The Pro financial statement now has a tab for each farm section you use: crop, chicken, duck, cattle and goat. Each tab shows only "
        "that section's income, expenses, months and records, and the print page and CSV follow the tab. 'All sections' still adds everything up.",
        ),
+    _r("2027-01-01", "feature", "Income and expenses card on each farm section",
+       "Every farm section's own dashboard (crop, chicken, duck, cattle, goat) now shows a small card with income, expenses and net for "
+       "this month, the last 30 days and this year, plus the biggest expenses. It counts only that section, and links to its statement tab.",
+       ),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

@@ -2590,8 +2590,10 @@ def dashboard():
         WHERE cn.user_id=? ORDER BY cn.created_at DESC LIMIT 5""",(uid,)).fetchall()
     crop_dist = conn.execute(
         "SELECT crop_type,COUNT(*) as cnt FROM farms WHERE user_id=? GROUP BY crop_type",(uid,)).fetchall()
+    import statement as _st
+    money_card = _st.card_data(conn, uid, "crop", realdata.bd_today(), session.get("lang") == "bn")
     conn.close()
-    return render_template("dashboard.html",
+    return render_template("dashboard.html", money=money_card, money_section="crop", money_title=farm_sections.name("crop", session.get("lang") == "bn"),
         total_farms=total_farms, total_crops=total_crops,
         total_area=total_area,   total_notes=total_notes,
         recent_farms=recent_farms, recent_notes=recent_notes,
