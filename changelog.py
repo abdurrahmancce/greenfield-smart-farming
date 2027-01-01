@@ -310,6 +310,14 @@ _ENTRIES = [
        "Every farm section's own dashboard (crop, chicken, duck, cattle, goat) now shows a small card with income, expenses and net for "
        "this month, the last 30 days and this year, plus the biggest expenses. It counts only that section, and links to its statement tab.",
        ),
+    _r("2027-01-01", "feature", "Share a summary with a dealer, cooperative or NGO",
+       "A new Sharing page lets you join an organisation's group with its code, only if you tick to agree. The organisation sees your name "
+       "and income, expenses and net per farm section, never your e-mail, notes, photos or single entries. You can stop at any time.",
+       ),
+    _r("2027-01-01", "fix", "Disease history loads faster and uses less data",
+       "The history of disease checks no longer downloads every small picture each time. Pictures load one by one and your browser keeps "
+       "them. The nightly backup now also proves it can be restored, and reports a failure if it cannot.",
+       ),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

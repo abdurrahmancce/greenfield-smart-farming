@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Organisation accounts{% endblock %}
+{% block page_title %}🏢 Organisation accounts{% endblock %}
+{% block page_sub %}Dealers, cooperatives and NGOs that farmers can choose to share a summary with{% endblock %}
+{% block content %}
+<div class="card" style="margin-bottom:16px">
+  <div class="card-header"><h3 class="card-title">Switch an organisation account on</h3></div>
+  <form method="post" action="{{ url_for('org.admin_org_enable') }}" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end">
+    <div><label style="display:block;font-size:12px;font-weight:700">Account e-mail (the person must already have registered)</label>
+      <input type="email" name="email" required maxlength="200" style="padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:inherit;min-width:260px"></div>
+    <div><label style="display:block;font-size:12px;font-weight:700">Organisation name</label>
+      <input type="text" name="org_name" required maxlength="80" style="padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:inherit;min-width:220px"></div>
+    <button class="btn btn-primary" type="submit">Switch on</button>
+  </form>
+  <p style="font-size:12.5px;color:var(--muted);margin:10px 0 0">The organisation gets a join code on its panel. It sees only what a farmer agreed to share: name, sections with entries, income, expenses and net.</p>
+</div>
+<div class="card">
+  <div class="card-header"><h3 class="card-title">Organisation accounts ({{ rows|length }})</h3></div>
+  {% if rows %}
+  <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px">
+    <thead><tr><th style="text-align:left;padding:6px 8px">Organisation</th><th style="text-align:left;padding:6px 8px">Account</th><th style="text-align:right;padding:6px 8px">Farmers</th><th style="text-align:left;padding:6px 8px">Since</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}
+    <tr style="border-top:1px solid var(--border)"><td style="padding:8px">{{ r.org_name }}</td><td style="padding:8px">{{ r.email }}</td><td style="padding:8px;text-align:right">{{ r.farmers }}</td><td style="padding:8px">{{ r.created_at[:10] }}</td>
+      <td style="padding:8px;text-align:right"><form method="post" action="{{ url_for('org.admin_org_disable') }}" data-confirm="Close this organisation account? All its farmer links are removed."><input type="hidden" name="id" value="{{ r.id }}"><button class="btn btn-secondary btn-sm" type="submit">Close</button></form></td></tr>{% endfor %}</tbody></table></div>
+  {% else %}<p style="color:var(--muted);margin:0">None yet.</p>{% endif %}
+</div>
+{% endblock %}

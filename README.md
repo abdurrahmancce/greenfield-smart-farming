@@ -55,7 +55,7 @@ A multi-user smart-farming web app for Bangladeshi farmers: farms, crop-aware da
 * Market prices are not live: the government source (DAM) publishes daily prices only as downloadable files, so the app shows approximate reference values and the prices users record themselves.
 * Task rules are general guidance, not field-specific advice.
 * Free hosting sleeps after ~15 min without visitors, so the first page can take ~30-50 s while the server wakes up - it is not broken, just wait. A monitor pings `/healthz` every few minutes to keep it awake, but a fresh deploy or restart still has a cold start.
-* The nightly backup runs, but restoring from it has not been tested yet; the drill is written in [docs/RESTORE.md](docs/RESTORE.md).
+* The nightly backup now also test-restores itself into a scratch PostgreSQL and compares row counts (see [docs/RESTORE.md](docs/RESTORE.md)); the first run against the real database has not happened yet, and the full drill with your own key is still to be done once.
 * The server-made PDF report is English-only (Bangla needs a shaping font); the browser's print / save-as-PDF on the Farm Report page handles Bangla. CSV files open correctly in Excel with Bangla text.
 * Offline entries (expenses / irrigation) are kept in the phone's browser storage until they sync; clearing the browser's site data before they sync deletes them.
 

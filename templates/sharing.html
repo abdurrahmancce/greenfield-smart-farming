@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% block title %}{{ T('Sharing with an organisation', 'সংগঠনের সাথে শেয়ার') }}{% endblock %}
+{% block page_title %}🤝 {{ T('Sharing with an organisation', 'সংগঠনের সাথে শেয়ার') }}{% endblock %}
+{% block page_sub %}{{ T('Only if you choose. You can stop at any time.', 'শুধু আপনি চাইলে। যেকোনো সময় বন্ধ করা যায়।') }}{% endblock %}
+{% block head %}
+<style>
+.sh-card{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:16px}
+.sh-card h2{font-size:16px;margin:0 0 8px}
+.sh-two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:10px 0}
+.sh-yes,.sh-no{border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.7;background:var(--bg)}
+.sh-yes b{color:#43A047}.sh-no b{color:#e57373}
+.sh-yes ul,.sh-no ul{margin:6px 0 0;padding-left:18px;list-style:disc}
+.sh-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:12px}
+.sh-form input[type=text]{padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:inherit;font:inherit;font-size:16px;letter-spacing:.08em;text-transform:uppercase;width:190px}
+.sh-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border)}
+.sh-row:last-child{border-bottom:0}
+.sh-mut{color:var(--muted);font-size:12.5px}
+@media (max-width:700px){.sh-two{grid-template-columns:1fr}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="sh-card">
+  <h2>{{ T('What a dealer, cooperative or NGO would see', 'ডিলার, সমবায় বা এনজিও কী দেখবে') }}</h2>
+  <p class="sh-mut" style="margin:0 0 8px">{{ T('If an organisation you trust asks you to join its group, it gives you a code. Joining is your choice.', 'আপনার বিশ্বাসের কোনো সংগঠন গ্রুপে যোগ দিতে বললে তারা একটা কোড দেবে। যোগ দেওয়া আপনার ইচ্ছা।') }}</p>
+  <div class="sh-two">
+    <div class="sh-yes"><b>{{ T('Shared (a summary)', 'শেয়ার হয় (একটা সারাংশ)') }}</b>
+      <ul><li>{{ T('Your name', 'আপনার নাম') }}</li>
+          <li>{{ T('Which farm sections you have money entries in', 'কোন কোন ফার্ম সেকশনে আপনার আয়-খরচ আছে') }}</li>
+          <li>{{ T('Income, expenses and net for each section', 'প্রতিটা সেকশনের আয়, খরচ ও নিট') }}</li></ul></div>
+    <div class="sh-no"><b>{{ T('Never shared', 'কখনো শেয়ার হয় না') }}</b>
+      <ul><li>{{ T('Your e-mail, phone or address', 'আপনার ইমেইল, ফোন বা ঠিকানা') }}</li>
+          <li>{{ T('Notes, photos and disease scans', 'নোট, ছবি ও রোগ শনাক্তের ফলাফল') }}</li>
+          <li>{{ T('Single entries, passwords, sign-in history', 'আলাদা আলাদা এন্ট্রি, পাসওয়ার্ড, সাইন-ইনের ইতিহাস') }}</li></ul></div>
+  </div>
+  {% if demo %}
+  <p class="sh-mut">{{ T('This is switched off in the demo account.', 'ডেমো অ্যাকাউন্টে এটি বন্ধ।') }}</p>
+  {% else %}
+  <form method="post" action="{{ url_for('org.sharing_join') }}" class="sh-form" autocomplete="off">
+    <div><label for="code" style="display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px">{{ T('Join code', 'যোগদানের কোড') }}</label>
+      <input type="text" id="code" name="code" maxlength="16" placeholder="XXXXX-XXXXX" required></div>
+    <label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px;max-width:420px"><input type="checkbox" name="agree" value="1" required style="margin-top:3px">
+      <span>{{ T('I understand what is shared and that I can stop at any time.', 'কী শেয়ার হবে তা বুঝেছি, আর যেকোনো সময় বন্ধ করতে পারি।') }}</span></label>
+    <button class="btn btn-primary" type="submit">{{ T('Join the group', 'গ্রুপে যোগ দিন') }}</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="sh-card">
+  <h2>{{ T('Organisations you share with', 'যে সংগঠনের সাথে শেয়ার করছেন') }}</h2>
+  {% if links %}
+    {% for l in links %}
+    <div class="sh-row">
+      <div><strong>{{ l.org_name }}</strong><div class="sh-mut">{{ T('since', 'শুরু') }} {{ l.created_at[:10] }}</div></div>
+      <form method="post" action="{{ url_for('org.sharing_stop', lid=l.id) }}" data-confirm="{{ T('Stop sharing with this organisation?', 'এই সংগঠনের সাথে শেয়ার বন্ধ করবেন?') }}">
+        <button class="btn btn-secondary btn-sm" type="submit">{{ T('Stop sharing', 'শেয়ার বন্ধ করুন') }}</button></form>
+    </div>
+    {% endfor %}
+  {% else %}
+  <p class="sh-mut" style="margin:0">{{ T('You are not sharing with anyone.', 'আপনি কারো সাথে শেয়ার করছেন না।') }}</p>
+  {% endif %}
+</div>
+{% if is_org %}<p><a class="btn" href="{{ url_for('org.org_page') }}">{{ T('Open the organisation panel', 'সংগঠনের প্যানেল খুলুন') }} →</a></p>{% endif %}
+{% endblock %}

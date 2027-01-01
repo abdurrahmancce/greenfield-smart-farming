@@ -414,7 +414,7 @@ function resetForm(){document.getElementById('symptoms').value='';document.getEl
       list.forEach(h=>{
         const row=el('div','hist-item');
         let th;
-        if(h.thumb){th=el('img','hist-thumb');th.src=h.thumb;th.alt=''}else{th=el('div','hist-thumb',STATUS_ICON[h.health_status]||'🌿')}
+        if(h.thumb_url){th=el('img','hist-thumb');th.src=h.thumb_url;th.loading='lazy';th.alt=''}else{th=el('div','hist-thumb',STATUS_ICON[h.health_status]||'🌿')}
         const main=el('div','hist-main');
         const name=h.diagnosis||(h.health_status==='healthy'?T('Healthy plant','সুস্থ গাছ'):T('No clear diagnosis','স্পষ্ট নির্ণয় নেই'));
         main.appendChild(el('div','hist-title',STATUS_ICON[h.health_status]+' '+name));

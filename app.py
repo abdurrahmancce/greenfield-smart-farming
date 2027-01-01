@@ -440,6 +440,21 @@ def init_db():
             UNIQUE (user_id, day, section, feature)
         );
         CREATE INDEX IF NOT EXISTS idx_feature_usage_day ON feature_usage (day);
+        CREATE TABLE IF NOT EXISTS org_accounts (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id     INTEGER NOT NULL UNIQUE,
+            org_name    TEXT    NOT NULL,
+            code        TEXT    NOT NULL UNIQUE,
+            created_at  TEXT    DEFAULT (datetime('now'))
+        );
+        CREATE TABLE IF NOT EXISTS org_links (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            org_id      INTEGER NOT NULL,
+            farmer_id   INTEGER NOT NULL,
+            created_at  TEXT    DEFAULT (datetime('now')),
+            UNIQUE (org_id, farmer_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_org_links_farmer ON org_links (farmer_id);
         CREATE TABLE IF NOT EXISTS quota_daily (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id    INTEGER NOT NULL,
@@ -1345,6 +1360,8 @@ def delete_user_data(conn, uid):
               "livestock_logs", "livestock_health", "livestock_money", "livestock_weights", "livestock_groups",
               "quota_daily", "plan_requests", "section_plans", "notifications", "new_seen", "saved_plans", "feature_usage"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
+    conn.execute("DELETE FROM org_links WHERE farmer_id=? OR org_id=?", (uid, uid))      # stop sharing, and close an organisation account
+    conn.execute("DELETE FROM org_accounts WHERE user_id=?", (uid,))
     if u and u["email"]:                              # the activity log mentions the e-mail address
         conn.execute("DELETE FROM activity_log WHERE detail LIKE ?", ("%" + u["email"] + "%",))
     conn.execute("DELETE FROM farms WHERE user_id=?", (uid,))
@@ -4090,26 +4107,61 @@ def _save_scan(uid, result, crop, farm_id, thumb, lang, photo_key=""):
 @login_required
 def api_disease_history():
     conn = get_db()
-    # one-time tidy of older duplicates (same photo scanned several times): keep only the newest
-    seen = {}
-    for r in conn.execute("SELECT id, thumb, photo_key FROM disease_scans WHERE user_id=? ORDER BY id DESC",
-                          (session["user_id"],)).fetchall():
-        key = (r["photo_key"] or r["thumb"] or "")
-        if not key:
-            continue
-        if key in seen:
-            conn.execute("DELETE FROM disease_scans WHERE id=? AND user_id=?", (r["id"], session["user_id"]))
-        else:
-            seen[key] = r["id"]
-    conn.commit()
+    uid = session["user_id"]
+    # Tidy older duplicates (same photo scanned several times, keep the newest). Done once per sign-in, and it reads only a short
+    # fingerprint of each picture (length + two small pieces), never the pictures themselves - they are big and cost download allowance.
+    if not session.get("hist_tidied"):
+        seen = {}
+        for r in conn.execute("SELECT id, photo_key, LENGTH(thumb) AS n, SUBSTR(thumb, 2000, 60) AS mid, "
+                              "CASE WHEN LENGTH(thumb) > 60 THEN SUBSTR(thumb, LENGTH(thumb) - 59) ELSE thumb END AS tail "
+                              "FROM disease_scans WHERE user_id=? ORDER BY id DESC", (uid,)).fetchall():
+            key = r["photo_key"] or ("%s|%s|%s" % (r["n"], r["mid"], r["tail"]) if r["n"] else "")
+            if not key:
+                continue
+            if key in seen:
+                conn.execute("DELETE FROM disease_scans WHERE id=? AND user_id=?", (r["id"], uid))
+            else:
+                seen[key] = r["id"]
+        conn.commit()
+        session["hist_tidied"] = True
     rows = conn.execute(
-        """SELECT d.id, d.crop, d.diagnosis, d.health_status, d.confidence, d.severity, d.thumb, d.created_at,
+        """SELECT d.id, d.crop, d.diagnosis, d.health_status, d.confidence, d.severity, LENGTH(d.thumb) AS tlen, d.created_at,
                   d.farm_id, f.farm_name
            FROM disease_scans d LEFT JOIN farms f ON f.id=d.farm_id
-           WHERE d.user_id=? ORDER BY d.id DESC LIMIT 30""", (session["user_id"],)).fetchall()
+           WHERE d.user_id=? ORDER BY d.id DESC LIMIT 30""", (uid,)).fetchall()
     conn.close()
-    return jsonify([{k: r[k] for k in ("id", "crop", "diagnosis", "health_status", "confidence", "severity",
-                                       "thumb", "created_at", "farm_id", "farm_name")} for r in rows])
+    out = []
+    for r in rows:
+        d = {k: r[k] for k in ("id", "crop", "diagnosis", "health_status", "confidence", "severity", "created_at", "farm_id", "farm_name")}
+        # The small picture is fetched separately, so the browser can keep it instead of downloading it on every visit.
+        d["thumb_url"] = url_for("api_disease_thumb", sid=r["id"], v=r["tlen"]) if r["tlen"] else ""
+        out.append(d)
+    return jsonify(out)
+
+
+@app.route("/api/disease-history/<int:sid>/thumb")
+@login_required
+def api_disease_thumb(sid):
+    conn = get_db()
+    r = conn.execute("SELECT thumb FROM disease_scans WHERE id=? AND user_id=?", (sid, session["user_id"])).fetchone()
+    conn.close()
+    t = (r["thumb"] if r else "") or ""
+    prefix = "data:image/jpeg;base64,"
+    if not t.startswith(prefix):
+        return ("", 404)
+    try:
+        raw = base64.b64decode(t[len(prefix):], validate=True)
+    except Exception:
+        return ("", 404)
+    tag = '"%s"' % hashlib.md5(raw).hexdigest()
+    if request.headers.get("If-None-Match") == tag:
+        resp = Response(status=304)
+    else:
+        resp = Response(raw, mimetype="image/jpeg")
+    resp.headers["ETag"] = tag
+    resp.headers["Cache-Control"] = "private, max-age=86400"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
 
 
 def _own_scan(conn, sid):
@@ -4356,6 +4408,7 @@ def export_my_data():
         "notifications": rows("SELECT kind, detail, is_read, created_at FROM notifications WHERE user_id=?"),
         "new_tags_seen": rows("SELECT screen, seen_n FROM new_seen WHERE user_id=?"),
         "feature_usage": rows("SELECT day, section, feature, seconds, views FROM feature_usage WHERE user_id=?"),
+        "organisations_you_share_with": rows("SELECT a.org_name AS organisation, l.created_at AS since FROM org_links l JOIN org_accounts a ON a.id=l.org_id WHERE l.farmer_id=?"),
         "saved_plans": rows("SELECT name, crop, query, area, revenue, cost, profit_low, profit_typ, profit_high, created_at FROM saved_plans WHERE user_id=?"),
         "pro_requests": rows("SELECT note, status, pay_method, pay_amount, created_at FROM plan_requests WHERE user_id=?"),
     }
@@ -4591,8 +4644,10 @@ from routes.farmsections import bp as _farmsections_bp      # noqa: E402
 app.register_blueprint(_farmsections_bp)
 from routes.sectiondash import bp as _sectiondash_bp  # noqa: E402
 app.register_blueprint(_sectiondash_bp)
+from routes.org import bp as _org_bp
 from routes.usagestats import bp as _usagestats_bp  # noqa: E402
 app.register_blueprint(_usagestats_bp)
+app.register_blueprint(_org_bp)
 # Poultry entries written with no network are replayed through the very same savers (same rules, same duplicate guard).
 OFFLINE_SAVERS.update({"poultry_log": _pl_log, "poultry_money": _pl_money, "poultry_health": _pl_health, "poultry_weight": _pl_weight})
 OFFLINE_SAVERS.update({"livestock_log": _lv_log, "livestock_money": _lv_money, "livestock_health": _lv_health, "livestock_weight": _lv_weight})

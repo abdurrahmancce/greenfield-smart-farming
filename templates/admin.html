@@ -16,7 +16,7 @@
 </style>
 {% endblock %}
 {% block content %}
-<div style="margin-bottom:14px"><a class="btn btn-primary" href="{{ url_for('usagestats.admin_usage') }}"><i class="fas fa-chart-line"></i> Who uses what (per section, per e-mail)</a></div>
+<div style="margin-bottom:14px"><a class="btn btn-primary" href="{{ url_for('usagestats.admin_usage') }}"><i class="fas fa-chart-line"></i> Who uses what (per section, per e-mail)</a> <a class="btn btn-secondary" href="{{ url_for('org.admin_orgs') }}"><i class="fas fa-building"></i> Organisation accounts</a></div>
 <div class="ad-grid">
   <div class="ad-tile"><b>{{ users.total }}</b><span>Users</span></div>
   <div class="ad-tile"><b>{{ users.new7 }}</b><span>New (7 days)</span></div>

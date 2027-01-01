@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% macro T(en, bn) %}{{ bn if is_bn else en }}{% endmacro %}
+{% macro taka(v) %}৳{{ '{:,.0f}'.format(v) }}{% endmacro %}
+{% block title %}{{ acct.org_name }}{% endblock %}
+{% block page_title %}🏢 {{ acct.org_name }}{% endblock %}
+{% block page_sub %}{{ T('Farmers who chose to share a summary with you.', 'যেসব কৃষক আপনার সাথে সারাংশ শেয়ার করতে রাজি।') }}{% endblock %}
+{% block head %}
+<style>
+.og-card{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:16px}
+.og-card h2{font-size:15px;margin:0 0 10px;padding-bottom:4px;border-bottom:2px solid #43A047}
+.og-code{font-family:ui-monospace,Consolas,monospace;font-size:22px;font-weight:800;letter-spacing:.12em;padding:8px 14px;border:1px dashed var(--border);border-radius:10px;display:inline-block;background:var(--bg)}
+.og-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.og-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:6px}
+.og-t{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--bg)}.og-t b{display:block;font-size:18px}.og-t span{font-size:12px;color:var(--muted)}
+.og-card table{width:100%;border-collapse:collapse;font-size:14px;min-width:0!important}
+.og-card th{text-align:left;font-size:11px;text-transform:uppercase;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--border)}
+.og-card td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+.og-card .r{text-align:right}.gain{color:#43A047}.loss{color:#e57373}.og-mut{color:var(--muted);font-size:12.5px;line-height:1.5}
+.og-chip{display:inline-block;font-size:11.5px;border:1px solid var(--border);border-radius:999px;padding:1px 8px;margin:0 4px 3px 0;background:var(--bg)}
+.og-scroll{overflow-x:auto}
+</style>
+{% endblock %}
+{% block content %}
+{% if busy %}
+<div class="og-card"><p>{{ T('Too many requests. Please try again in a few minutes.', 'অনেক বেশি অনুরোধ। কয়েক মিনিট পরে আবার চেষ্টা করুন।') }}</p></div>
+{% else %}
+<div class="og-card">
+  <h2>{{ T('Your join code', 'আপনার যোগদানের কোড') }}</h2>
+  <div class="og-row"><span class="og-code">{{ acct.code }}</span>
+    <form method="post" action="{{ url_for('org.org_new_code') }}" data-confirm="{{ T('Make a new code? The old one stops working.', 'নতুন কোড বানাবেন? পুরনোটা আর কাজ করবে না।') }}"><button class="btn btn-secondary btn-sm" type="submit">{{ T('New code', 'নতুন কোড') }}</button></form></div>
+  <p class="og-mut" style="margin:10px 0 0">{{ T('Give the code to farmers you know. They enter it on the Sharing page and tick a box to agree. They can stop at any time.', 'যে কৃষকদের চেনেন তাদের কোডটা দিন। তারা "শেয়ার" পাতায় কোড দিয়ে সম্মতির ঘরে টিক দেবে। তারা যেকোনো সময় বন্ধ করতে পারবে।') }}</p>
+</div>
+
+<div class="og-card">
+  <form method="get" class="og-row" style="margin-bottom:10px">
+    <label for="ogp" style="font-size:12px;font-weight:700;color:var(--muted)">{{ T('Period', 'সময়কাল') }}</label>
+    <select name="p" id="ogp" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:inherit;font:inherit">
+      <option value="12m" {{ 'selected' if preset == '12m' }}>{{ T('Last 12 months', 'শেষ ১২ মাস') }}</option>
+      <option value="year" {{ 'selected' if preset == 'year' }}>{{ T('This year so far', 'এ বছর এখন পর্যন্ত') }}</option>
+      <option value="lastyear" {{ 'selected' if preset == 'lastyear' }}>{{ T('Last year', 'গত বছর') }}</option>
+    </select>
+    <button class="btn btn-primary btn-sm" type="submit">{{ T('Show', 'দেখান') }}</button>
+    <a class="btn btn-sm" href="{{ url_for('org.org_csv', p=preset) }}">⬇️ CSV</a>
+    <span class="og-mut">{{ start }} – {{ end }}</span>
+  </form>
+  <div class="og-grid">
+    <div class="og-t"><b>{{ farmers|length }}</b><span>{{ T('farmers in your group', 'আপনার গ্রুপের কৃষক') }}</span></div>
+    <div class="og-t"><b class="gain">{{ taka(income) }}</b><span>{{ T('total income', 'মোট আয়') }}</span></div>
+    <div class="og-t"><b>{{ taka(expense) }}</b><span>{{ T('total expenses', 'মোট খরচ') }}</span></div>
+    <div class="og-t"><b class="{{ 'gain' if income - expense >= 0 else 'loss' }}">{{ '-' if income - expense < 0 }}{{ taka((income - expense)|abs) }}</b><span>{{ T('net', 'নিট') }}</span></div>
+  </div>
+</div>
+
+{% if totals %}
+<div class="og-card">
+  <h2>{{ T('By farm section', 'ফার্ম সেকশন অনুযায়ী') }}</h2>
+  <div class="og-scroll"><table>
+    <thead><tr><th></th><th class="r">{{ T('Farmers', 'কৃষক') }}</th><th class="r">{{ T('Income', 'আয়') }}</th><th class="r">{{ T('Expenses', 'খরচ') }}</th><th class="r">{{ T('Net', 'নিট') }}</th></tr></thead>
+    <tbody>{% for x in totals %}
+    <tr><td>{{ names[x.key] }}</td><td class="r">{{ x.farmers }}</td><td class="r">{{ taka(x.income) }}</td><td class="r">{{ taka(x.expense) }}</td>
+        <td class="r {{ 'gain' if x.net >= 0 else 'loss' }}">{{ '-' if x.net < 0 }}{{ taka(x.net|abs) }}</td></tr>{% endfor %}</tbody></table></div>
+</div>
+{% endif %}
+
+<div class="og-card">
+  <h2>{{ T('Farmers', 'কৃষক') }}</h2>
+  {% if farmers %}
+  <div class="og-scroll"><table>
+    <thead><tr><th>{{ T('Name', 'নাম') }}</th><th>{{ T('Sections with entries', 'যে সেকশনে এন্ট্রি আছে') }}</th><th class="r">{{ T('Income', 'আয়') }}</th><th class="r">{{ T('Expenses', 'খরচ') }}</th><th class="r">{{ T('Net', 'নিট') }}</th><th></th></tr></thead>
+    <tbody>{% for f in farmers %}
+    <tr><td>{{ f.name }}</td>
+        <td>{% for x in f.sections %}<span class="og-chip">{{ names[x.key] }}</span>{% else %}<span class="og-mut">{{ T('no entries in this period', 'এই সময়ে কোনো এন্ট্রি নেই') }}</span>{% endfor %}</td>
+        <td class="r">{{ taka(f.income) }}</td><td class="r">{{ taka(f.expense) }}</td>
+        <td class="r {{ 'gain' if f.net >= 0 else 'loss' }}">{{ '-' if f.net < 0 }}{{ taka(f.net|abs) }}</td>
+        <td class="r"><form method="post" action="{{ url_for('org.org_remove', lid=f.lid) }}" data-confirm="{{ T('Remove this farmer from the group?', 'এই কৃষককে গ্রুপ থেকে সরাবেন?') }}"><button class="btn btn-secondary btn-sm" type="submit">{{ T('Remove', 'সরান') }}</button></form></td></tr>{% endfor %}</tbody></table></div>
+  {% else %}
+  <p class="og-mut" style="margin:0">{{ T('Nobody has joined yet. Share the code above.', 'এখনো কেউ যোগ দেয়নি। ওপরের কোডটা শেয়ার করুন।') }}</p>
+  {% endif %}
+  <p class="og-mut" style="margin:14px 0 0">{{ T('These are the farmers’ own entries added up, not audited. Animals still kept are not counted as income, so a running group can show a loss.', 'এগুলো কৃষকদের নিজের লেখা হিসাবের যোগফল, নিরীক্ষা করা নয়। এখনো রেখে দেওয়া পশুর দাম আয় ধরা হয় না, তাই চলমান দল ক্ষতিতে দেখাতে পারে।') }}</p>
+</div>
+{% endif %}
+{% endblock %}
