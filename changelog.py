@@ -302,6 +302,10 @@ _ENTRIES = [
        "The Admin area has a new Usage page. For each farm section (crop, chicken, duck, cattle, goat) it shows which features were used and "
        "for how long, per account, for today, 7 days or 30 days. Several devices on one account add up. Only page names and time are stored.",
        ),
+    _r("2027-01-01", "feature", "Financial statement split by farm section",
+       "The Pro financial statement now has a tab for each farm section you use: crop, chicken, duck, cattle and goat. Each tab shows only "
+       "that section's income, expenses, months and records, and the print page and CSV follow the tab. 'All sections' still adds everything up.",
+       ),
 ]
 
 # Every entry gets its id from its position (u1, u2, ...): never reorder or delete old entries, only append.

@@ -21,6 +21,7 @@ from app import (  # noqa: E402
 )
 import exports  # noqa: E402
 import realdata  # noqa: E402
+import sections as fs  # noqa: E402
 import statement as st  # noqa: E402
 
 
@@ -37,7 +38,29 @@ def _build(uid):
     for f in conn.execute("SELECT farm_name, area FROM farms WHERE user_id=?", (uid,)).fetchall():
         areas[f["farm_name"]] = areas.get(f["farm_name"], 0) + float(f["area"] or 0)
     conn.close()
-    return entries, st.summarize(entries, a, b, _bn(), areas), preset, today
+    by_section = st.section_totals(entries)
+    sec = st.pick_section(request.args.get("section"), [x["key"] for x in by_section])
+    shown = [e for e in entries if e["section"] == sec] if sec else entries
+    s = st.summarize(shown, a, b, _bn(), areas)
+    s["by_section"], s["section"] = by_section, sec
+    return shown, s, preset, today
+
+
+def _names():
+    bn = _bn()
+    n = {k: fs.name(k, bn) for k in fs.ORDER}
+    n["other"] = "রেকর্ড মুছে ফেলা হয়েছে এমন" if bn else "Removed batches or groups"
+    return n
+
+
+def _keep(preset, s):
+    """URL arguments that carry the chosen period and section from one statement page to the next."""
+    a = {"p": preset}
+    if preset == "custom":
+        a["from"], a["to"] = s["start"], s["end"]
+    if s.get("section"):
+        a["section"] = s["section"]
+    return a
 
 
 def _is_pro(uid):
@@ -70,7 +93,8 @@ def statement_page():
     if _busy(user["id"]):
         return redirect(url_for("plans.plans_page"))
     entries, s, preset, today = _build(user["id"])
-    return render_template("statement.html", locked=False, s=s, preset=preset, p_from=s["start"], p_to=s["end"], today=today.isoformat())
+    return render_template("statement.html", locked=False, s=s, preset=preset, p_from=s["start"], p_to=s["end"], today=today.isoformat(),
+                           sec_names=_names(), keep=_keep(preset, s), sec_icons={k: fs.icon(k) for k in fs.ORDER})
 
 
 @bp.route("/statement/print")
@@ -82,7 +106,7 @@ def statement_print():
     if _busy(user["id"]):
         return redirect(url_for("statement.statement_page"))
     entries, s, preset, today = _build(user["id"])
-    return render_template("statement_print.html", s=s, user=user, today=today.isoformat())
+    return render_template("statement_print.html", s=s, user=user, today=today.isoformat(), sec_names=_names())
 
 
 @bp.route("/statement/export.csv")
@@ -94,9 +118,12 @@ def statement_csv():
     if _busy(user["id"]):
         return redirect(url_for("statement.statement_page"))
     entries, s, preset, today = _build(user["id"])
-    head = ["Date", "Source", "Type", "Category", "Farm / batch / group", "Amount (BDT)", "Note"]
-    rows = [[e["date"], {"crop": "Crops", "poultry": "Poultry", "livestock": "Cattle & goats"}[e["source"]], e["kind"], st.cat_label(e, False), e["ref"], round(e["amount"], 2), e["note"]]
+    head = ["Date", "Section", "Type", "Category", "Farm / batch / group", "Amount (BDT)", "Note"]
+    names = dict(_names()); names.update({k: fs.name(k, False) for k in fs.ORDER}); names["other"] = "Removed batches or groups"
+    rows = [[e["date"], names.get(e["section"], e["section"]), e["kind"], st.cat_label(e, False), e["ref"], round(e["amount"], 2), e["note"]]
             for e in sorted(entries, key=lambda e: e["date"])]
+    label = ("Section: %s" % names[s["section"]]) if s.get("section") else "All sections"
+    rows.append([s["end"], "Summary", "", label, "%s to %s" % (s["start"], s["end"]), "", ""])
     for k, v in (("Total income", s["income"]), ("Total expenses", s["expense"]), ("Net (income minus expenses)", s["net"])):
         rows.append([s["end"], "Summary", "", k, "%s to %s" % (s["start"], s["end"]), round(v, 2), ""])
     return Response(exports.make_csv(head, rows), mimetype="text/csv; charset=utf-8",

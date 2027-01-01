@@ -48,10 +48,10 @@ def test_labels_are_the_livestock_ones(client):
 def test_pro_pages_show_livestock_and_csv_names_the_source(client, monkeypatch):
     _pro(monkeypatch); c = _user("boss@x.co"); _seed_livestock("boss@x.co")
     en = c.get("/statement").get_data(as_text=True)
-    assert "Lal gai" in en and "Cattle &amp; goats" in en and "By cattle &amp; goat group" in en and en.count("<div") == en.count("</div>")
+    assert "Lal gai" in en and "Cattle farm" in en and "By cattle &amp; goat group" in en and en.count("<div") == en.count("</div>")
     assert "Lal gai" in c.get("/statement/print").get_data(as_text=True)
     rows = list(csv.reader(io.StringIO(c.get("/statement/export.csv").get_data(as_text=True))))
-    assert any(r[1] == "Cattle & goats" for r in rows[1:]) and rows[0][4] == "Farm / batch / group"
+    assert any(r[1] == "Cattle farm" for r in rows[1:]) and rows[0][4] == "Farm / batch / group"
     assert sum(float(r[5]) for r in rows[1:] if r[1] != "Summary" and r[2] == "income") == 3500
 
 

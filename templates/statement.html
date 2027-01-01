@@ -20,6 +20,7 @@
 .st-card .r{text-align:right}.gain{color:#43A047}.loss{color:#e57373}.st-mut{color:var(--muted)}
 .st-cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .st-scroll{overflow-x:auto}
+.st-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.st-tabs a{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:1px solid var(--border);border-radius:999px;font-size:13.5px;font-weight:600;color:inherit;text-decoration:none;background:var(--bg)}.st-tabs a.on{background:#43A047;border-color:#43A047;color:#fff}.st-tabs small{opacity:.8;font-weight:500}
 .st-lock{text-align:center;padding:26px 18px}
 .st-lock ul{display:inline-block;text-align:left;line-height:1.8;margin:10px 0 16px;padding-left:20px;list-style:disc}
 @media (max-width:700px){.st-cols{grid-template-columns:1fr}}
@@ -42,7 +43,16 @@
 </div>
 {% else %}
 <div class="st-card">
+  {% if s.by_section|length > 0 %}
+  <nav class="st-tabs" aria-label="{{ T('Farm section', 'ফার্ম সেকশন') }}">
+    <a href="{{ url_for('statement.statement_page', **dict(keep, section=None)) }}" class="{{ 'on' if not s.section }}">{{ T('All sections', 'সব সেকশন') }}</a>
+    {% for x in s.by_section %}
+    <a href="{{ url_for('statement.statement_page', **dict(keep, section=x.key)) }}" class="{{ 'on' if s.section == x.key }}">{% if sec_icons.get(x.key) %}<i class="fa-solid {{ sec_icons[x.key] }}" aria-hidden="true"></i>{% endif %}{{ sec_names[x.key] }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
   <form method="get" class="st-form" id="stForm">
+    {% if s.section %}<input type="hidden" name="section" value="{{ s.section }}">{% endif %}
     <div><label for="stP">{{ T('Period', 'সময়কাল') }}</label>
       <select name="p" id="stP">
         <option value="12m" {{ 'selected' if preset == '12m' }}>{{ T('Last 12 months', 'শেষ ১২ মাস') }}</option>
@@ -57,8 +67,8 @@
     <button class="btn btn-primary" type="submit">{{ T('Show', 'দেখান') }}</button>
   </form>
   <div class="st-actions">
-    <a class="btn" href="{{ url_for('statement.statement_print', p=preset, **({'from': p_from, 'to': p_to} if preset == 'custom' else {})) }}" target="_blank" rel="noopener">🖨️ {{ T('Printable statement', 'প্রিন্ট করার বিবরণী') }}</a>
-    <a class="btn" href="{{ url_for('statement.statement_csv', p=preset, **({'from': p_from, 'to': p_to} if preset == 'custom' else {})) }}">⬇️ {{ T('Download CSV', 'CSV ডাউনলোড') }}</a>
+    <a class="btn" href="{{ url_for('statement.statement_print', **keep) }}" target="_blank" rel="noopener">🖨️ {{ T('Printable statement', 'প্রিন্ট করার বিবরণী') }}</a>
+    <a class="btn" href="{{ url_for('statement.statement_csv', **keep) }}">⬇️ {{ T('Download CSV', 'CSV ডাউনলোড') }}</a>
   </div>
   <p class="st-mut" style="font-size:12.5px;margin:10px 0 0">{{ s.start }} – {{ s.end }}</p>
 </div>

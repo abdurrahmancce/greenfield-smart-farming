@@ -7,15 +7,19 @@
   <div class="st-t"><b>{{ s.entries }}</b><span>{{ T('entries counted', 'গোনা এন্ট্রি') }}</span></div>
 </div>
 
-<h2>{{ T('Crops, poultry and cattle & goats', 'ফসল, হাঁস-মুরগি ও গরু-ছাগল') }}</h2>
+{% if s.section %}
+<p class="st-mut" style="margin:2px 0 4px">{{ T('Showing only', 'শুধু দেখানো হচ্ছে') }}: <b>{{ sec_names[s.section] }}</b></p>
+{% else %}
+<h2>{{ T('By farm section', 'ফার্ম সেকশন অনুযায়ী') }}</h2>
 <div class="st-scroll"><table>
   <thead><tr><th></th><th class="r">{{ T('Income', 'আয়') }}</th><th class="r">{{ T('Expenses', 'খরচ') }}</th><th class="r">{{ T('Net', 'নিট') }}</th></tr></thead>
   <tbody>
-  {% for name, d in ((T('Crops (farms)', 'ফসল (খামার)'), s.crop), (T('Poultry', 'হাঁস-মুরগি'), s.poultry), (T('Cattle & goats', 'গরু-ছাগল'), s.livestock)) %}
-  <tr><td>{{ name }}</td><td class="r">{{ taka(d.income) }}</td><td class="r">{{ taka(d.expense) }}</td>
-      <td class="r {{ 'gain' if d.income - d.expense >= 0 else 'loss' }}">{{ '-' if d.income - d.expense < 0 }}{{ taka((d.income - d.expense)|abs) }}</td></tr>
+  {% for x in s.by_section %}
+  <tr><td>{{ sec_names[x.key] }}</td><td class="r">{{ taka(x.income) }}</td><td class="r">{{ taka(x.expense) }}</td>
+      <td class="r {{ 'gain' if x.net >= 0 else 'loss' }}">{{ '-' if x.net < 0 }}{{ taka(x.net|abs) }}</td></tr>
   {% endfor %}
   </tbody></table></div>
+{% endif %}
 
 <h2>{{ T('By month', 'মাস অনুযায়ী') }}</h2>
 <div class="st-scroll"><table>
