@@ -4153,7 +4153,7 @@ def api_disease_thumb(sid):
         raw = base64.b64decode(t[len(prefix):], validate=True)
     except Exception:
         return ("", 404)
-    tag = '"%s"' % hashlib.md5(raw).hexdigest()
+    tag = '"%s"' % hashlib.md5(raw, usedforsecurity=False).hexdigest()
     if request.headers.get("If-None-Match") == tag:
         resp = Response(status=304)
     else:
